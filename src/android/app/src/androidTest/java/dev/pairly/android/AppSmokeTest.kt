@@ -123,6 +123,15 @@ class AppSmokeTest {
         // Home, a feature page, Settings and Help.
         waitFor(R.string.home_not_paired)
         screenshot("home")
+        // Visit Continue before the language switch, using the same real onboarding session.
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            tab(R.string.continue_title)
+            waitFor(R.string.continue_handoff)
+            waitFor(R.string.continue_browser)
+            screenshot("continue-setup")
+            tab(R.string.nav_home)
+            waitFor(R.string.home_not_paired)
+        }
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.feature_calls)))
         click(R.string.feature_calls)
         waitFor(R.string.feature_why_title)
