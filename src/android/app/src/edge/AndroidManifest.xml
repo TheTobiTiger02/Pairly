@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".continuity.ui.EdgePanelProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.samsung.android.cocktail.v2.action.COCKTAIL_UPDATE" />
+                <action android:name="com.samsung.android.cocktail.action.COCKTAIL_ENABLED" />
+                <action android:name="com.samsung.android.cocktail.action.COCKTAIL_DISABLED" />
+                <action android:name="com.samsung.android.cocktail.action.COCKTAIL_VISIBILITY_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="com.samsung.android.cocktail.provider"
+                android:resource="@xml/edge_panel" />
+        </receiver>
+    </application>
+</manifest>

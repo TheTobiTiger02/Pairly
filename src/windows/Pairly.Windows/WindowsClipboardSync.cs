@@ -89,7 +89,7 @@ internal sealed class WindowsClipboardSync(Dispatcher dispatcher, HttpClient? ho
                         fingerprint = await Task.Run(() => Fingerprint(frozen), _stop.Token);
                     }
                 }
-                else if (Clipboard.ContainsText())
+                else if (Clipboard.ContainsText() && !Clipboard.ContainsData("Pairly.LocalOnly"))
                 {
                     text = Clipboard.GetText();
                     if (!string.IsNullOrEmpty(text)) fingerprint = Fingerprint(text);

@@ -143,7 +143,7 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            var hostStarted = !App.DemoMode && await StartEmbeddedHostAsync();
+            var hostStarted = App.ScreenshotDirectory is null && await StartEmbeddedHostAsync();
             InitializeTrayIcon();
             if (hostStarted)
             {
@@ -188,6 +188,8 @@ public partial class MainWindow : Window
             _cts.Cancel();
             _eventSocket?.Dispose();
             _notifyIcon?.Dispose();
+            _continueKeys?.Dispose();
+            if (_continuity != null) await _continuity.DisposeAsync();
             await _embeddedServer.StopAsync();
         };
     }
@@ -208,6 +210,7 @@ public partial class MainWindow : Window
         }
 
         MainTabs.SelectedIndex = pageIndex;
+        if (pageIndex == 9) RenderContinue();
         foreach (var navigationButton in FindVisualChildren<System.Windows.Controls.RadioButton>(this)
                      .Where(button => button.GroupName.StartsWith("MainNavigation", StringComparison.Ordinal)))
         {
@@ -467,6 +470,7 @@ public partial class MainWindow : Window
 
             var contextMenu = new System.Windows.Forms.ContextMenuStrip();
             contextMenu.Items.Add(L.T("open_dashboard"), null, (s, e) => ShowDashboard());
+            contextMenu.Items.Add(L.T("continue_title"), null, (_, _) => OpenContinue());
             contextMenu.Items.Add(L.T("ring_phone"), null, (s, e) => RingPhone_Click(this, new RoutedEventArgs()));
             contextMenu.Items.Add(L.T("exit"), null, (s, e) => ExitFully());
 
@@ -671,6 +675,7 @@ public partial class MainWindow : Window
                 && (notification.Title.Length > 0 || notification.Text.Length > 0))
             .OrderByDescending(notification => notification.PostedAt)
             .ToArray();
+        if (_continuity?.Host.Options.CopyCodes == true && _continuity.Host.Sharing(device.DeviceId) && toShow.Length > 0) CopyVerificationCode(toShow[0].Title + " " + toShow[0].Text);
         if (toShow.Length == 0)
         {
             return;
@@ -751,6 +756,9 @@ public partial class MainWindow : Window
         var parts = arguments.Split('|').Select(Uri.UnescapeDataString).ToArray();
         switch (parts)
         {
+            case ["continue", ..]:
+                OpenContinue();
+                break;
             case ["open", var deviceId, ..]:
                 OpenNotificationsFor(deviceId);
                 break;
@@ -1298,7 +1306,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            await _embeddedServer.StartAsync();
+            await _embeddedServer.StartAsync(configureContinuity: InitializeContinuity);
             _pairingHostAvailable = true;
             var addresses = GetLocalIPv4Addresses();
             StatusText.Text = addresses.Length == 0

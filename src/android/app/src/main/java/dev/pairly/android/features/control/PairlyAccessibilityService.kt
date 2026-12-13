@@ -11,7 +11,19 @@ class PairlyAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        refreshEvents()
         Log.i(TAG, "Accessibility Service Connected")
+    }
+
+    fun refreshEvents() {
+        val pages = android.os.Build.VERSION.SDK_INT >= 29 && dev.pairly.android.continuity.readingPages(this)
+        val info = serviceInfo ?: return
+        val ids = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+        info.flags = if (pages) info.flags or ids else info.flags and ids.inv()
+        info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            (if (pages) AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED else 0)
+        info.notificationTimeout = if (pages) 200L else 1000L
+        serviceInfo = info
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -20,7 +32,9 @@ class PairlyAccessibilityService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) dev.pairly.android.continuity.handoff.ContinuityAccessibilityService.onAccessibilityEvent(event)
+    }
     override fun onInterrupt() = Unit
 
     fun injectTap(xNormalized: Double, yNormalized: Double) {

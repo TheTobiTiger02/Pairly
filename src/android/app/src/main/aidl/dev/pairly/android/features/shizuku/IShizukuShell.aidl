@@ -1,5 +1,6 @@
 package dev.pairly.android.features.shizuku;
 import android.os.Bundle;
+import dev.pairly.android.features.shizuku.ISwipeListener;
 import android.os.ParcelFileDescriptor;
 
 /**
@@ -27,4 +28,6 @@ interface IShizukuShell {
     oneway void key(int action, int keyCode, int repeatCount, int metaState) = 12;
     oneway void text(String value) = 13;
     oneway void navigate(int target) = 14;
+    oneway void watchSwipes(ISwipeListener listener) = 15;
+    oneway void stopSwipes() = 16;
 }

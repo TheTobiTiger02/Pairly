@@ -21,6 +21,9 @@ public partial class MainWindow
         ReceivedFilesCard.Visibility = Visibility.Visible;
         _lastReceivedFolder = Path.GetDirectoryName(received.FilePath);
 
+        if (_continuity?.Host.Options.AutoOpen == true && _continuity.Host.Sharing(received.DeviceId) && Path.GetExtension(received.FilePath).ToLowerInvariant() is
+            ".png" or ".jpg" or ".jpeg" or ".webp" or ".mp4" or ".mp3" or ".wav" or ".pdf")
+            StartShell(received.FilePath);
         string[] openFolder = ["folder", _lastReceivedFolder ?? string.Empty];
         ShowPcNotification(L.T("file_received"), L.F("file_received_detail", received.FileName), openFolder, L.T("open_folder"), openFolder);
     }

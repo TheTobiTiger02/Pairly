@@ -21,6 +21,32 @@ import org.json.JSONObject
 class MirrorProjectionService : Service() {
 
     private var mirrorSession: StreamMirrorSession? = null
+    private var capture: ProjectionVideoSource? = null
+    private var activeProjection: android.media.projection.MediaProjection? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val expire = Runnable { endProjection(); stopSelf() }
+    private var releasing = false
+
+    private fun endProjection() {
+        handler.removeCallbacks(expire)
+        idleDevice = null
+        releasing = true
+        stopSession("Screen sharing ended.")
+        if (capture != null) capture?.stopProjection() else runCatching { activeProjection?.stop() }
+        capture = null
+        activeProjection = null
+        releasing = false
+    }
+
+    private fun keepReady(deviceId: String): Boolean {
+        if (releasing || capture == null || !PairlyConnection.isConnected ||
+            !dev.pairly.android.continuity.enabled(this, "ready")) return false
+        idleDevice = deviceId
+        handler.removeCallbacks(expire)
+        handler.postDelayed(expire, 4L * 60 * 60 * 1000)
+        startMirrorForeground()
+        return true
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -34,7 +60,15 @@ class MirrorProjectionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopSession("The PC ended the mirror.")
+                if (mirrorSession != null) stopSession("The PC ended the mirror.")
+                if (idleDevice != null) return START_NOT_STICKY
+                endProjection()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_RELEASE -> {
+                endProjection()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -80,7 +114,9 @@ class MirrorProjectionService : Service() {
         val ticket = intent.getStringExtra(EXTRA_STREAM_TICKET).orEmpty()
         val streamId = intent.getLongExtra(EXTRA_STREAM_ID, 0L)
 
-        if (resultData == null || deviceId.isBlank() || sessionId.isBlank() || host.isBlank() || port <= 0 || ticket.isBlank()) {
+        val reuse = resultData == null && idleDevice == deviceId && capture != null &&
+            dev.pairly.android.continuity.enabled(this, "ready")
+        if ((!reuse && resultData == null) || deviceId.isBlank() || sessionId.isBlank() || host.isBlank() || port <= 0 || ticket.isBlank()) {
             publishFailure(deviceId, sessionId, pcSessionId, "Mirror could not start because session data was incomplete.")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -89,10 +125,16 @@ class MirrorProjectionService : Service() {
 
         // Order matters: an app holds one MediaProjection at a time, so stopping the previous
         // session after acquiring the new projection stops the new one. Measured on a Galaxy S21.
-        stopSession("Replaced by a new mirror session.")
+        if (!reuse) endProjection()
+        idleDevice = null
+        handler.removeCallbacks(expire)
+        startMirrorForeground()
 
         val projectionManager = getSystemService(MediaProjectionManager::class.java)
-        val projection = runCatching { projectionManager?.getMediaProjection(resultCode, resultData) }.getOrNull()
+        val projection = if (reuse) activeProjection else resultData?.let {
+            runCatching { projectionManager?.getMediaProjection(resultCode, it) }.getOrNull()
+        }
+        activeProjection = projection
         if (projection == null) {
             publishFailure(deviceId, sessionId, pcSessionId, "Android did not grant screen capture.")
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -107,6 +149,11 @@ class MirrorProjectionService : Service() {
             sessionId = sessionId,
             pcSessionId = pcSessionId,
             projection = projection,
+            sourceForSession = { width, height ->
+                capture ?: ProjectionVideoSource(projection, width, height, resources.displayMetrics.densityDpi) {
+                    if (projection === activeProjection) { endProjection(); stopSelf() }
+                }.also { capture = it }
+            },
             host = host,
             port = port,
             ticketBase64 = ticket,
@@ -128,8 +175,11 @@ class MirrorProjectionService : Service() {
                 if (mirrorSession === session) {
                     mirrorSession = null
                     FeatureSyncController.sendDeviceState(this, mirroringActive = false)
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    if (!releasing && !keepReady(deviceId)) {
+                        endProjection()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
             }
         )
@@ -146,6 +196,7 @@ class MirrorProjectionService : Service() {
     }
 
     override fun onDestroy() {
+        endProjection()
         // An unexpected destroy leaves the PC waiting, so it is told the session needs the user
         // rather than being left to time out.
         mirrorSession?.let {
@@ -185,7 +236,10 @@ class MirrorProjectionService : Service() {
         NotificationCompat.Builder(this, ensureChannel())
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(LocaleText.of(this).getString(R.string.mirror_active_notification_title))
-            .setContentText(LocaleText.of(this).getString(R.string.mirror_active_notification_text))
+            .setContentText(LocaleText.of(this).getString(if (idleDevice != null) R.string.mirror_ready else R.string.mirror_active_notification_text))
+            .addAction(0, getString(R.string.mirror_end), android.app.PendingIntent.getService(this, 24,
+                Intent(this, MirrorProjectionService::class.java).setAction(ACTION_RELEASE),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
             .setOngoing(true)
             .build()
 
@@ -203,6 +257,20 @@ class MirrorProjectionService : Service() {
     }
 
     companion object {
+        @Volatile private var idleDevice: String? = null
+        private const val ACTION_RELEASE = "dev.pairly.android.RELEASE_CAPTURE"
+        fun clearIdle(context: android.content.Context) {
+            if (idleDevice != null) context.stopService(Intent(context, MirrorProjectionService::class.java))
+        }
+
+        fun reuse(context: android.content.Context, request: Intent): Boolean {
+            val device = idleDevice ?: return false
+            if (device != request.getStringExtra(EXTRA_DEVICE_ID) || !dev.pairly.android.continuity.enabled(context, "ready")) return false
+            return runCatching {
+                context.startService(Intent(context, MirrorProjectionService::class.java).setAction(ACTION_START).putExtras(request)) != null
+            }.getOrDefault(false)
+        }
+
         const val ACTION_START = "dev.pairly.android.START_MIRROR"
         const val ACTION_STOP = "dev.pairly.android.STOP_MIRROR"
         const val ACTION_QUALITY = "dev.pairly.android.MIRROR_QUALITY"

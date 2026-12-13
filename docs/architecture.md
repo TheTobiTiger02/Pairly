@@ -12,7 +12,7 @@ Pairing uses a short-lived setup code. Normal reconnect uses `session.challenge`
 
 ## Transport and lifecycle
 
-- Loopback HTTP (`127.0.0.1:7816`) serves only the Windows app’s management, media, and viewer surfaces.
+- Loopback HTTP (`127.0.0.1:7816`) serves Windows management, media, viewer and optional browser extension surfaces.
 - LAN devices use pinned WSS (`7818`) on `/ws/v1/session`.
 - UDP discovery (`7817`) returns `hostId`, PC name, protocol version, secure port, and certificate fingerprint.
 - Every connection has a generation. Callbacks from a replaced socket cannot change the current connection state.
@@ -52,3 +52,8 @@ Mirroring sends hardware-encoded H.264 (HEVC optional) over a raw TLS stream to 
 
 **Windows** (`src/windows/Pairly.Windows`): `MainWindow` keeps the feature pages (Messages, Photos, Files, Apps, Settings) and their logic in code-behind partials. `MainWindow.Shell.cs` adds the navigation pane, Home, Notifications and Help; `MainWindow.ReceivedFiles.cs` shows files shared from the phone (saved by the host's `FileShareReceiver`). `MainWindow.Onboarding.cs` drives the setup and add-a-device dialog, `Controls/CoachMarkOverlay` the tour, and `MainWindow.Screenshots.cs` the CI rendering mode. Text comes from `Localization/Strings.resx` and `Strings.de.resx` through `{l:Loc key}` in XAML and `L.T`/`L.F` in code.
 
+## Continue
+
+The desktop creates one Pairly.Continuity runtime for the embedded server. ContinuityLink reuses HostIdentity, DeviceRegistry, the authenticated WebSocket session hub and the existing stream ticket issuer. Grants are keyed by a digest of the current trust key. Activity sharing also requires Android participation. The coordinator handles device selection, remembered app choices, activity recovery and history.
+
+Android uses PairlyConnectionService, MediaSessionRelay, the notification listener, accessibility service, Power mode helper and projection service. Continue adds no pairing listener or parallel clipboard, text or call transport. See [migration and rollback](baton-migration.md).

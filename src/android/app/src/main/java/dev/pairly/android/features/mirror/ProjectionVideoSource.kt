@@ -15,7 +15,7 @@ import dev.pairly.streamcore.VideoSource
  * but this path works on a stock phone with nothing enabled, so it is the one that always exists.
  */
 class ProjectionVideoSource(
-    private val projection: MediaProjection,
+    val projection: MediaProjection,
     override val sourceWidth: Int,
     override val sourceHeight: Int,
     private val densityDpi: Int,
@@ -75,7 +75,13 @@ class ProjectionVideoSource(
             .onFailure { Log.w(TAG, "Virtual display refused a resize to ${width}x$height.", it) }
     }
 
+    // Encoder shutdown detaches its surface. The foreground service owns the single
+    // display Android permits per consent, including the optional idle interval.
     override fun release() {
+        virtualDisplay?.let { runCatching { it.surface = null } }
+    }
+
+    private fun releaseDisplay() {
         if (virtualDisplay != null || registeredCallback != null) {
             Log.i(TAG, "Releasing virtual display.")
         }
@@ -90,7 +96,7 @@ class ProjectionVideoSource(
 
     /** Ends the projection itself. Separate from [release] because a codec restart reuses it. */
     fun stopProjection() {
-        release()
+        releaseDisplay()
         runCatching { projection.stop() }
     }
 

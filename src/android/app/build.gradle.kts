@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
     // Screenshot tests: ./gradlew :app:recordRoborazziDebug renders every screen (all design
     // variants, light/dark, English/German) to app/build/outputs/roborazzi; verifyRoborazziDebug
     // compares against them.
@@ -25,6 +26,13 @@ val releaseStorePassword = signingInput("PAIRLY_ANDROID_STORE_PASSWORD", "storeP
 val releaseKeyAlias = signingInput("PAIRLY_ANDROID_KEY_ALIAS", "keyAlias")
 val releaseKeyPassword = signingInput("PAIRLY_ANDROID_KEY_PASSWORD", "keyPassword")
 
+val edgeSdk = fileTree("libs") { include("slook*.jar", "sdk-v*.jar") }
+val edgePanel = edgeSdk.any { it.name.startsWith("slook") } && edgeSdk.any { it.name.startsWith("sdk-v") }
+
+androidComponents.onVariants { variant ->
+    if (edgePanel) variant.sources.manifests.addStaticManifestFile("src/edge/AndroidManifest.xml")
+}
+
 android {
     namespace = "dev.pairly.android"
     compileSdk = 36
@@ -38,6 +46,11 @@ android {
         versionName = providers.gradleProperty("PairlyVersionName").orNull ?: "0.0.0-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    // Samsung's Look SDK isn't on Maven: with its jars in libs/ (slook_v1.4.0.jar and sdk-v1.0.0.jar
+    // from developer.samsung.com), Pairly gets its Edge panel (src/edge); without them it builds as before.
+    defaultConfig.resValue("bool", "edge_panel", edgePanel.toString())
+    if (edgePanel) sourceSets.getByName("main").java.srcDir("src/edge/java")
 
     buildFeatures {
         compose = true
@@ -101,7 +114,13 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
+    if (edgePanel) implementation(edgeSdk)
     implementation(project(":streamcore"))
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-session:1.4.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.documentfile:documentfile:1.0.1")

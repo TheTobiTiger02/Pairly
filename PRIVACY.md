@@ -13,18 +13,24 @@ Each feature asks for its Android permission before it is used, and you can revo
 
 ## Where your data goes
 
-Data moves only between your paired phone and your PC, over your local network, through an encrypted connection that is pinned to your PC's certificate. It is never sent to the developer or any third party.
+Pairly uses certificate-pinned connections between the PC and Android devices. The PC can relay activity details between participating devices. Continue can share app names and identifiers, window titles, playback, links, media files, artwork and reading positions. Opting into accessibility sources can include visible browser text, Maps places and directions or WhatsApp chat details and drafts. The optional browser extension reads tabs and playback and connects locally to Pairly after approval.
+
+PC grants separately control handoff, shared history, input, window streaming and control, standalone audio, power, shared folders, wake and hotspot requests. Streamed windows and audio can contain private information. Folder access includes file names and paths. Nearby suggestions use rotating Bluetooth identifiers and may use walking state. Wake relays store network addresses and a signing key on authorized devices. Verification-code copying puts recognized codes on the Windows clipboard where other local apps may read them.
 
 Data is stored only on your devices: the PC keeps pairing data protected with Windows DPAPI and short-lived caches for photos and clipboard transfers; the phone keeps the trusted PC encrypted with Android Keystore.
 
+Windows keeps a protected handoff history of up to 40 entries from the last 30 days, including activity details needed to reopen them. Clear it from Continue. Browser approvals, folder choices, app choices and device preferences persist locally. Removing access prevents future requests. Copies already saved on other devices remain there.
+
 ## Network requests outside your local network
+
+- Optional media lookup sends titles and related search terms to YouTube or Cinemeta. YouTube artwork requests can include video identifiers. Opening a link or continuing a search also sends its contents to the destination site or app.
 
 - The Android app checks GitHub (`api.github.com`) for new releases and downloads updates from GitHub. These requests contain no personal data beyond what any web request reveals, such as your IP address. See GitHub's privacy statement.
 - The Windows app is updated by the Microsoft Store.
 
 ## Deleting your data
 
-Uninstalling the apps removes their stored data. On the phone, **Settings → Forget PC** removes the pairing without uninstalling.
+Clear history and remove browser permissions in Continue settings. Delete downloaded files separately. On the phone, **Settings → Forget PC** removes the pairing without uninstalling.
 
 ## Contact
 

@@ -81,6 +81,23 @@ public sealed class StreamConnection : IAsyncDisposable
     public ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
         _stream.ReadAsync(buffer, cancellationToken);
 
+    private readonly object _writeGate = new();
+    private readonly int[] _sequences = new int[256];
+
+    /// <summary>
+    /// Writes one framed record synchronously. Safe from any thread; records from different
+    /// writers never interleave.
+    /// </summary>
+    public void WriteRecord(StreamRecordFlags flags, long presentationTimeUs, ReadOnlySpan<byte> payload, StreamChannel channel = StreamChannel.Video)
+    {
+        lock (_writeGate)
+        {
+            _stream.Write(StreamFraming.EncodeHeader(flags, _sequences[(byte)channel]++, presentationTimeUs, payload.Length, channel));
+            _stream.Write(payload);
+            _stream.Flush();
+        }
+    }
+
     /// <summary>Sends a control-stream message. Only meaningful on a control connection.</summary>
     public Task WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) =>
         _stream.WriteAsync(bytes, cancellationToken).AsTask();

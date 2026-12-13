@@ -42,6 +42,11 @@
         </intent>
     </queries>
 
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
@@ -194,5 +199,74 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
+        <activity
+            android:name=".continuity.remote.RemoteActivity"
+            android:exported="false"
+            android:label="Remote"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".continuity.transfer.PcFilesActivity"
+            android:exported="false"
+            android:label="Files on your PC" />
+
+        <activity
+            android:name=".continuity.player.PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:exported="false"
+            android:launchMode="singleTask"
+             />
+
+        <activity
+            android:name=".continuity.stream.StreamViewerActivity"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|smallestScreenSize"
+            android:excludeFromRecents="false"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustNothing" />
+        <service
+            android:name=".continuity.ui.SendToPcTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_continuity"
+            android:label="@string/edge_send"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
+        <service
+            android:name=".continuity.ui.GetFromPcTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_continuity"
+            android:label="@string/edge_pull"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
+        <receiver
+            android:name=".continuity.ui.HandoffActionReceiver"
+            android:exported="false" />
+
+        <activity android:name=".continuity.ui.PullFromPcActivity" android:exported="false" />
+        <activity android:name=".continuity.ui.ShareToPcActivity" android:exported="true" android:label="@string/edge_send">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".continuity.remote.PcRemoteReceiver" android:exported="false" />
+        <activity android:name=".continuity.mirror.SoundConsentActivity" android:exported="false" />
+        <service android:name=".continuity.mirror.SoundService" android:exported="false" android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>

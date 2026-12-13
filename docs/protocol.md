@@ -60,3 +60,11 @@ All HTTP management and content endpoints are loopback-only. Principal routes in
 - mirror prepare/start/stop/lease routes
 
 The only LAN HTTP upgrade allowed is HTTPS `/ws/v1/session`; phones connect to it through certificate-pinned WSS.
+
+## Optional Continue extension
+
+A configured desktop advertises `continuityVersion = 1` in `session.ready`. Older peers can ignore it. An authenticated physical phone sends `continuity.v1` with an inner version-1 envelope containing type, sender deviceId, id, timestamp and payload. The initial hello declares handoff participation. The PC replies with access flags. Changes to participation or grants take effect during the session.
+
+The existing SLK1 listener on 7819 accepts kind 6 on encrypted connections using a ticket for that device and generation. Header byte 1 selects video (0), audio (1), control (2), metadata (3) or keepalive (255). Existing record formats retain their default zero byte. HTTPS on 7818 serves `/continuity/files/{token}` for authorized offers. Shared-folder leases last ten minutes and local playback leases last six hours. Disconnect clears leases.
+
+The browser endpoint is `ws://127.0.0.1:7816/continuity/browser`. It accepts extension origins only and requires a per-browser approval token. Optional Android wake relays use authenticated LAN requests on UDP 7840.

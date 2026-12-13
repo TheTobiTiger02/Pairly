@@ -31,6 +31,8 @@ public sealed class PairlyServer
     /// Routes accepted video streams to whatever renders them. Null until the host is running,
     /// because the hub lives in the host's service provider.
     /// </summary>
+    public ContinuityLink? Continuity => _app?.Services.GetService<ContinuityLink>();
+
     public Streaming.MirrorStreamHub? MirrorStreams =>
         _app?.Services.GetService<Streaming.MirrorStreamHub>();
 
@@ -45,7 +47,8 @@ public sealed class PairlyServer
     public async Task StartAsync(
         string url = DefaultHttpUrl,
         CancellationToken cancellationToken = default,
-        string? storageDirectory = null)
+        string? storageDirectory = null,
+        Action<ContinuityLink>? configureContinuity = null)
     {
         if (_app is not null)
         {
@@ -62,6 +65,7 @@ public sealed class PairlyServer
         try
         {
             startingApp = Build(url, storageDirectory, Diagnostics);
+            configureContinuity?.Invoke(startingApp.Services.GetRequiredService<ContinuityLink>());
             await startingApp.StartAsync(cancellationToken);
             if (isDefaultHost)
             {
@@ -282,6 +286,7 @@ public sealed class PairlyServer
         services.AddSingleton<Streaming.MirrorStreamHub>();
         services.AddSingleton<Streaming.StreamListener>();
         services.AddHostedService(provider => provider.GetRequiredService<Streaming.StreamListener>());
+        services.AddSingleton<ContinuityLink>();
         services.AddSingleton<HostWebSocketHandler>();
     }
 
@@ -292,8 +297,10 @@ public sealed class PairlyServer
         var streamListener = app.Services.GetRequiredService<Streaming.StreamListener>();
         var mirrorStreams = app.Services.GetRequiredService<Streaming.MirrorStreamHub>();
         var filePush = app.Services.GetRequiredService<Streaming.FilePushService>();
-        streamListener.ConnectionAccepted += (connection, _) =>
+        var continuity = app.Services.GetRequiredService<ContinuityLink>();
+        streamListener.ConnectionAccepted += (connection, token) =>
         {
+            if (connection.Kind == Streaming.StreamKind.Media && continuity.Stream is { } accept) return accept(connection, token);
             if (connection.Kind == Streaming.StreamKind.File)
             {
                 filePush.AttachFileStream(connection);
@@ -334,6 +341,7 @@ public sealed class PairlyServer
             var isLoopback = IsLoopback(context.Connection.RemoteIpAddress);
             if ((context.Request.Path.StartsWithSegments("/ws/v1/session")
                     && (context.Request.IsHttps || isLoopback))
+                || (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/continuity/files"))
                 || isLoopback)
             {
                 await next();
@@ -350,6 +358,16 @@ public sealed class PairlyServer
                     : "This endpoint is available only on this PC."
             });
         });
+
+        app.Map("/continuity/browser", async (HttpContext ctx) =>
+        {
+            if (IsLoopback(ctx.Connection.RemoteIpAddress) && !ctx.Request.IsHttps && continuity.Browser is { } handle)
+                await handle(ctx);
+            else ctx.Response.StatusCode = 403;
+        });
+        app.MapGet("/continuity/files/{token}", (string token, HttpContext ctx) =>
+            ctx.Request.IsHttps && continuity.ResolveFile?.Invoke(token) is { } path
+                ? Results.File(path, enableRangeProcessing: true) : Results.NotFound());
 
         app.MapGet("/", (HostIdentity identity) => Results.Ok(new
         {

@@ -6,6 +6,7 @@ public static class ProtocolMessageTypes
     public const string PairConfirm = "pair.confirm";
     public const string SessionChallenge = "session.challenge";
     public const string SessionAuthenticate = "session.authenticate";
+    public const string Continuity = "continuity.v1";
     public const string SessionReady = "session.ready";
     public const string DeviceCapabilities = "device.capabilities";
     public const string DeviceState = "device.state";
@@ -91,6 +92,7 @@ public static class ProtocolMessageTypes
         SessionChallenge,
         SessionAuthenticate,
         SessionReady,
+        Continuity,
         DeviceCapabilities,
         DeviceState,
         DeviceSyncRequest,
