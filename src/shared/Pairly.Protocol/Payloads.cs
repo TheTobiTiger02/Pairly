@@ -57,7 +57,8 @@ public sealed record SessionReadyPayload(
     string SessionId,
     DateTimeOffset AuthenticatedAt,
     int HeartbeatSeconds = 20,
-    int StaleAfterSeconds = 60);
+    int StaleAfterSeconds = 60,
+    int ContinuityVersion = 0);
 
 public sealed record DeviceCapabilitiesPayload(
     bool Clipboard,

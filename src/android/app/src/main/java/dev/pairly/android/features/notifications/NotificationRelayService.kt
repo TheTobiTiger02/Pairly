@@ -121,6 +121,18 @@ class NotificationRelayService : NotificationListenerService() {
     ) {
         // Pairly's own "Connected to your PC" notice is not news on that PC.
         if (sbn.packageName == packageName) return
+        val filters = dev.pairly.android.continuity.options(this)
+        if (sbn.packageName in filters.getStringSet("excluded", emptySet()).orEmpty()) return
+        if (filters.getBoolean("quiet", false)) {
+            val power = getSystemService(android.os.PowerManager::class.java)
+            val lock = getSystemService(android.app.KeyguardManager::class.java)
+            if (power.isInteractive && !lock.isKeyguardLocked) return
+        }
+        if (filters.getBoolean("private", false) && sbn.notification.visibility != android.app.Notification.VISIBILITY_PUBLIC) return
+        if (filters.getBoolean("silent", false)) {
+            val rank = Ranking()
+            if (currentRanking.getRanking(sbn.key, rank) && rank.importance < android.app.NotificationManager.IMPORTANCE_DEFAULT) return
+        }
         val payload = buildPayload(sbn, snapshotId)
         LastNotificationRelay.latestPayload = payload.toString()
         LastNotificationRelay.remember(sbn, payload)

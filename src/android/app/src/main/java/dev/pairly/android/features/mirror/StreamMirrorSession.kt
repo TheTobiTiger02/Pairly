@@ -55,6 +55,7 @@ class StreamMirrorSession(
     private val maxHeight: Int,
     private val maxFps: Int,
     private val supportedCodecs: List<String>,
+    private val sourceForSession: (Int, Int) -> ProjectionVideoSource,
     private val onStopped: (reason: String) -> Unit
 ) {
 
@@ -122,13 +123,7 @@ class StreamMirrorSession(
                 requestedFrameRate = maxFps
             )
 
-            val videoSource = ProjectionVideoSource(
-                projection = projection,
-                sourceWidth = sourceWidth,
-                sourceHeight = sourceHeight,
-                densityDpi = context.resources.displayMetrics.densityDpi,
-                onProjectionStopped = { stop("Screen capture was revoked.") }
-            )
+            val videoSource = sourceForSession(sourceWidth, sourceHeight)
             source = videoSource
 
             val screenEncoder = ScreenEncoder(
@@ -319,7 +314,7 @@ class StreamMirrorSession(
         runCatching { encoder?.stop() }
         encoder = null
 
-        runCatching { source?.stopProjection() }
+        runCatching { source?.release() }
         source = null
 
         // TLS close sends close_notify, which is network I/O and illegal on the main thread.

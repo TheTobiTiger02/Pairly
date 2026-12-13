@@ -19,7 +19,7 @@ public partial class MainWindow
 {
     private static readonly (int Page, string Name)[] ScreenshotPages =
     {
-        (HomeTabIndex, "home"), (0, "messages"), (1, "photos"), (2, "files"), (3, "apps"),
+        (HomeTabIndex, "home"), (9, "continue"), (0, "messages"), (1, "photos"), (2, "files"), (3, "apps"),
         (NotificationsTabIndex, "notifications"), (HelpTabIndex, "help"), (SettingsTabIndex, "settings")
     };
 
@@ -28,6 +28,12 @@ public partial class MainWindow
         var folder = App.ScreenshotDirectory!;
         Directory.CreateDirectory(folder);
         var failures = new List<string>();
+        // Exercise Continue with an isolated identity and no paired devices.
+        var sandbox = Directory.CreateTempSubdirectory("PairlyScreens-");
+        using var identity = Pairly.Server.HostIdentity.LoadOrCreate(sandbox.FullName);
+        using var sessions = new Pairly.Server.WebSocketSessionHub();
+        var devices = new Pairly.Core.DeviceRegistry(Path.Combine(sandbox.FullName, "devices.json"));
+        _continuity = new(new Pairly.Server.ContinuityLink(identity, devices, sessions, new()));
         WindowState = WindowState.Normal;
         Width = 1320;
         Height = 860;
@@ -80,6 +86,15 @@ public partial class MainWindow
                         SelectPage(page);
                         await Settle();
                         Save($"{prefix}-{name}");
+                        if (page == 9)
+                        {
+                            _showAccess = true;
+                            RenderContinue();
+                            await Settle();
+                            Save($"{prefix}-continue-settings");
+                            _showAccess = false;
+                            RenderContinue();
+                        }
                     }
 
                     // Setup, the tour and What's new in this theme.
@@ -138,6 +153,9 @@ public partial class MainWindow
             failures.Add("click-through: " + ex);
         }
 
+        await _continuity.DisposeAsync();
+        _continuity = null;
+        sandbox.Delete(recursive: true);
         File.WriteAllText(Path.Combine(folder, "result.txt"), failures.Count == 0 ? "ok" : string.Join(Environment.NewLine + Environment.NewLine, failures));
         _exitFully = true;
         System.Windows.Application.Current.Shutdown(failures.Count == 0 ? 0 : 1);

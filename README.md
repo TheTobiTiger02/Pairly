@@ -36,7 +36,11 @@ Messages, notifications, photos, files, a shared clipboard and your phone's scre
 | 📞 **Calls** | See who's calling and answer or decline from your PC. |
 | 👥 **Several phones** | Connect multiple Android phones to one PC and switch between them. |
 
-No account, no cloud, no ads, no tracking. Everything travels only between your own devices over an encrypted connection pinned to your PC. Both apps are available in **English and German**.
+No account, no cloud, no ads, no tracking. Device sessions use an encrypted connection pinned to your PC. Optional media lookups contact external services as described in [Privacy](PRIVACY.md). The main apps support English and German. Some Continue controls are currently English only.
+
+### Continue preview for Baton users
+
+Continue brings activity handoff, browser tabs, PC remote, window streaming, two-way sound, shared folders and multi-device shortcuts into Pairly. The preview requires matching development builds and Android 10 or newer. [Set up Continue and migrate from Baton](docs/baton-migration.md).
 
 ## Get started in 3 steps
 
@@ -88,6 +92,7 @@ Windows: WPF (.NET 9) with a hand-built Fluent 2 design system (Mica, light/dark
 | `src/shared/Pairly.Core` | Trust, clipboard, media, notification, SMS, transfer and permission services |
 | `src/windows/Pairly.Server` | Loopback management API and pinned LAN WSS device transport |
 | `src/windows/Pairly.Windows` | The desktop app (normal Windows entry point) |
+| `src/windows/Pairly.Continuity` | Continue permissions, activity handoff, browser, remote and media services |
 | `src/windows/Pairly.Host` | Optional server-only developer wrapper |
 | `src/android` | Android app (`app`), ADB-mode server (`server`) and shared streaming code (`streamcore`) |
 | `tests/Pairly.Tests` | Dependency-free .NET protocol, core and server tests |

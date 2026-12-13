@@ -10,7 +10,23 @@ public enum StreamKind
     Microphone = 4,
 
     /// <summary>A PC-to-phone file: raw bytes, no records, exactly the announced length.</summary>
-    File = 5
+    File = 5,
+
+    /// <summary>The persistent, multiplexed media channel; see <see cref="StreamChannel"/>.</summary>
+    Media = 6
+}
+
+/// <summary>What a record on the media channel carries. Stored in the header's second byte.</summary>
+public enum StreamChannel : byte
+{
+    Video = 0,
+    Audio = 1,
+    Control = 2,
+
+    /// <summary>JSON about the stream: its format when it starts or changes size.</summary>
+    Meta = 3,
+
+    KeepAlive = 255
 }
 
 [Flags]
@@ -19,7 +35,10 @@ public enum StreamRecordFlags
     None = 0,
     CodecConfig = 1 << 0,
     Keyframe = 1 << 1,
-    FormatChange = 1 << 2
+    FormatChange = 1 << 2,
+
+    /// <summary>An audio record holding one Opus packet instead of PCM.</summary>
+    Opus = 1 << 3
 }
 
 public readonly record struct StreamHandshake(StreamKind Kind, int Version, byte[] Ticket, ulong StreamId);
@@ -28,7 +47,8 @@ public readonly record struct StreamRecordHeader(
     StreamRecordFlags Flags,
     int Sequence,
     long PresentationTimeUs,
-    int Length)
+    int Length,
+    StreamChannel Channel = StreamChannel.Video)
 {
     public bool IsCodecConfig => Flags.HasFlag(StreamRecordFlags.CodecConfig);
 
@@ -52,7 +72,7 @@ public readonly record struct StreamRecordHeader(
 ///
 /// Record header, 16 bytes, big endian:
 ///   flags    u8   bit0 codec config, bit1 keyframe, bit2 format change
-///   reserved u8
+///   channel  u8   on the media channel: 0 video, 1 audio, 2 control, 3 meta, 255 keepalive
 ///   sequence u16  wraps; gaps mean loss
 ///   ptsUs    u64
 ///   length   u32
@@ -60,7 +80,7 @@ public readonly record struct StreamRecordHeader(
 /// </summary>
 public static class StreamFraming
 {
-    public const uint Magic = 0x534C4B31;
+    public const uint Magic = 0x534C4B31; // "SLK1"
     public const int Version = 1;
 
     public const int HandshakeBytes = 48;
@@ -112,7 +132,7 @@ public static class StreamFraming
         return new StreamHandshake(kind, version, ticket, streamId);
     }
 
-    public static byte[] EncodeHeader(StreamRecordFlags flags, int sequence, long presentationTimeUs, int length)
+    public static byte[] EncodeHeader(StreamRecordFlags flags, int sequence, long presentationTimeUs, int length, StreamChannel channel = StreamChannel.Video)
     {
         if (length is < 0 or > MaxPayloadBytes)
         {
@@ -121,7 +141,7 @@ public static class StreamFraming
 
         var bytes = new byte[HeaderBytes];
         bytes[0] = (byte)flags;
-        // bytes[1] reserved
+        bytes[1] = (byte)channel;
         BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(2, 2), (ushort)sequence);
         BinaryPrimitives.WriteInt64BigEndian(bytes.AsSpan(4, 8), presentationTimeUs);
         BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(12, 4), length);
@@ -145,7 +165,8 @@ public static class StreamFraming
             (StreamRecordFlags)bytes[0],
             BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(2, 2)),
             BinaryPrimitives.ReadInt64BigEndian(bytes.Slice(4, 8)),
-            length);
+            length,
+            (StreamChannel)bytes[1]);
     }
 
     /// <summary>Reads exactly <paramref name="count"/> bytes; a short read is a truncated stream.</summary>

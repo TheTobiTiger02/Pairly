@@ -2,7 +2,7 @@
 <!-- German, informal "du". Every string here needs a counterpart in the other language (StringsParityTest checks). -->
 <resources>
     <string name="app_name">Pairly</string>
-    <string name="accessibility_desc">Erlaubt deinem gekoppelten PC, auf diesem Handy zu tippen, zu scrollen und zu schreiben, während du den Bildschirm spiegelst. Zum Schreiben liest und bearbeitet Pairly nur das Textfeld, das gerade aktiv ist. Nichts vom Bildschirm wird gespeichert oder irgendwohin gesendet; das Video geht nur an deinen gekoppelten PC.</string>
+    <string name="accessibility_desc">Erlaubt Tippen, Scrollen und Texteingabe über den gekoppelten PC bei der Spiegelung. Zum Fortsetzen kann Pairly mit deiner Zustimmung Browserseiten, Kartenorte und Chatdaten lesen und mit gekoppelten Geräten teilen.</string>
     <string name="logo_content_description">Pairly-Logo</string>
     <string name="notification_listener_label">Pairly-Benachrichtigungen</string>
     <string name="connection_channel_name">PC-Verbindung</string>
@@ -171,7 +171,7 @@
     <string name="feature_control">Handy steuern</string>
     <string name="feature_control_summary">Vom PC aus tippen, scrollen und schreiben</string>
     <string name="feature_control_description">Während du den Bildschirm deines Handys spiegelst, steuerst du es mit Maus und Tastatur.</string>
-    <string name="feature_control_why">Nur Bedienungshilfen dürfen für dich tippen und schreiben. Pairly nutzt das nur, während du dein Handy vom PC aus steuerst.</string>
+    <string name="feature_control_why">Erlaubt Tippen, Scrollen und Texteingabe über den gekoppelten PC bei der Spiegelung. Zum Fortsetzen kann Pairly mit deiner Zustimmung Browserseiten, Kartenorte und Chatdaten lesen und mit gekoppelten Geräten teilen.</string>
     <string name="feature_control_step2">Öffne Installierte Apps (oder Heruntergeladene Apps) und dann Pairly.</string>
     <string name="feature_control_step3">Schalte Pairly verwenden ein und bestätige.</string>
     <string name="feature_mirror">Handybildschirm am PC</string>
@@ -423,4 +423,29 @@
     <string name="ime_typing_from_pc">Eingabe von deinem PC</string>
     <string name="ime_switch_keyboard">Tastatur</string>
     <string name="clipboard_needs_focus">Öffne Pairly, um die Zwischenablage zu senden.</string>
+    <string name="edge_send">An PC senden</string>
+    <string name="edge_pull">Hier fortsetzen</string>
+    <string name="continue_title">Fortsetzen</string>
+    <string name="edge_description">An PC senden oder hier fortsetzen</string>
+    <string name="mirror_ready">Bildschirmfreigabe bereit. Es wird kein Video gesendet.</string>
+    <string name="mirror_end">Freigabe beenden</string>
+    <string name="continue_handoff">Aktivitäten und Medien mit meinem PC teilen</string>
+    <string name="continue_browser">Browserseiten zum Fortsetzen lesen</string>
+    <string name="continue_maps">Orte und Routen aus Google Maps fortsetzen</string>
+    <string name="continue_chat">WhatsApp-Chats und Entwürfe fortsetzen</string>
+    <string name="continue_lookups">Fehlende Videotitel bei YouTube nachschlagen</string>
+    <string name="continue_hotspot">Hotspot-Einstellungen vom PC öffnen lassen</string>
+    <string name="continue_ready">Bildschirmfreigabe nach Zustimmung bis zu vier Stunden im Leerlauf bereithalten</string>
+    <string name="continue_autoopen">Medien aus freigegebenen Ordnern nach dem Download öffnen</string>
+    <string name="continue_quiet">Bei Nutzung nur auf dem Handy benachrichtigen</string>
+    <string name="continue_silent">Lautlose Benachrichtigungen überspringen</string>
+    <string name="continue_private">Nur öffentliche Benachrichtigungen teilen</string>
+    <string name="continue_setup">Wähle am PC unter Fortsetzen die erlaubten Funktionen für dieses Gerät.</string>
+    <string name="continue_swipes">Drei-Finger-Gesten im Power-Modus</string>
+    <string name="continue_disable">Gesten in Apps deaktivieren</string>
+    <string name="continue_keep">Diese Benachrichtigungen auf dem Handy behalten</string>
+    <string name="continue_send">An PC senden</string>
+    <string name="continue_here">Hier fortsetzen</string>
+    <string name="continue_media_access">Benachrichtigungszugriff für Medien</string>
+    <string name="continue_page_access">Bedienungshilfen für Browser, Maps und Chats</string>
 </resources>

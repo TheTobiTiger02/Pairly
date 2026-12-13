@@ -162,7 +162,34 @@ class ShizukuShellService(context: Context) : IShizukuShell.Stub() {
 
     override fun navigate(target: Int) = input.navigate(target)
 
-    override fun destroy() { writer.shutdownNow(); exitProcess(0) }
+    @Volatile private var swipeWatch: java.io.InputStream? = null
+
+    override fun watchSwipes(listener: ISwipeListener) {
+        stopSwipes()
+        val screen = runCatching { Touchscreen.find(ProcessBuilder("getevent", "-pl").start().inputStream.bufferedReader().use { it.readText() }) }.getOrNull()
+            ?: return Unit.also { android.util.Log.w("PairlySwipe", "No touchscreen found") }
+        // The device itself, not getevent's output: through a pipe, getevent's buffer holds events back.
+        val stream = runCatching { java.io.FileInputStream(screen.path) }
+            .onFailure { android.util.Log.w("PairlySwipe", "Could not read the touchscreen", it) }
+            .getOrNull() ?: return
+        swipeWatch = stream
+        Thread({
+            runCatching {
+                // A read blocked in the device may still return once after stopSwipes: that move is dropped.
+                ThreeFingerSwipe(screen).watch(stream) { move -> if (swipeWatch === stream) listener.onSwipe(move.dx, move.dy) }
+            }.onFailure { android.util.Log.i("PairlySwipe", "Stopped watching for swipes", it) }
+            // The app went away (its listener died) or the watch was stopped.
+            runCatching { stream.close() }
+        }, "PairlySwipes").apply { isDaemon = true }.start()
+    }
+
+    override fun stopSwipes() {
+        val stream = swipeWatch ?: return
+        swipeWatch = null
+        runCatching { stream.close() }
+    }
+
+    override fun destroy() { stopSwipes(); writer.shutdownNow(); exitProcess(0) }
 
     private companion object {
         const val SHELL_PACKAGE = "com.android.shell"

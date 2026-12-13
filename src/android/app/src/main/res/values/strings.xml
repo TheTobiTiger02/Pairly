@@ -2,7 +2,7 @@
 <!-- English (default). Every string here needs a counterpart in the other language (StringsParityTest checks). -->
 <resources>
     <string name="app_name">Pairly</string>
-    <string name="accessibility_desc">Lets your paired PC tap, scroll and type on this phone while you mirror its screen. To type, Pairly reads and edits only the text field that currently has focus. Nothing on screen is stored or sent anywhere; video goes only to your paired PC.</string>
+    <string name="accessibility_desc">Lets your paired PC tap, scroll and edit focused text during mirroring. If you enable Continue sources, Pairly can read browser pages, map locations and chat details and share them with paired devices.</string>
     <string name="logo_content_description">Pairly logo</string>
     <string name="notification_listener_label">Pairly notifications</string>
     <string name="connection_channel_name">PC connection</string>
@@ -171,7 +171,7 @@
     <string name="feature_control">Control your phone</string>
     <string name="feature_control_summary">Tap, scroll and type from your PC</string>
     <string name="feature_control_description">While you mirror your phone’s screen, use your mouse and keyboard to control it.</string>
-    <string name="feature_control_why">Only accessibility services may tap and type for you. Pairly uses this only while you control the phone from your PC.</string>
+    <string name="feature_control_why">Lets your paired PC tap, scroll and edit focused text during mirroring. If you enable Continue sources, Pairly can read browser pages, map locations and chat details and share them with paired devices.</string>
     <string name="feature_control_step2">Open Installed apps (or Downloaded apps), then Pairly.</string>
     <string name="feature_control_step3">Turn on Use Pairly and confirm.</string>
     <string name="feature_mirror">Phone screen on your PC</string>
@@ -423,4 +423,29 @@
     <string name="ime_typing_from_pc">Typing from your PC</string>
     <string name="ime_switch_keyboard">Keyboard</string>
     <string name="clipboard_needs_focus">Open Pairly to send the clipboard.</string>
+    <string name="edge_description">Send to PC or continue here</string>
+    <string name="edge_send">Send to PC</string>
+    <string name="edge_pull">Continue here</string>
+    <string name="continue_title">Continue</string>
+    <string name="mirror_ready">Screen sharing ready. No video is being sent.</string>
+    <string name="mirror_end">Stop sharing</string>
+    <string name="continue_handoff">Share current activities and media with my PC</string>
+    <string name="continue_browser">Read browser pages for handoff</string>
+    <string name="continue_maps">Continue Google Maps places and directions</string>
+    <string name="continue_chat">Continue WhatsApp chats and drafts</string>
+    <string name="continue_lookups">Look up missing video titles on YouTube</string>
+    <string name="continue_hotspot">Allow the PC to open hotspot settings</string>
+    <string name="continue_ready">Keep screen sharing ready for up to four idle hours after approval</string>
+    <string name="continue_autoopen">Open media downloaded from shared folders</string>
+    <string name="continue_quiet">Keep alerts on this phone while in use</string>
+    <string name="continue_silent">Skip silent notifications</string>
+    <string name="continue_private">Only share public notifications</string>
+    <string name="continue_setup">Choose allowed features on the PC under Continue for this device.</string>
+    <string name="continue_swipes">Three-finger swipes with Power mode</string>
+    <string name="continue_disable">Disable gestures in apps</string>
+    <string name="continue_keep">Keep these notifications on the phone</string>
+    <string name="continue_send">Send to PC</string>
+    <string name="continue_here">Continue here</string>
+    <string name="continue_media_access">Notification access for media</string>
+    <string name="continue_page_access">Accessibility for browser pages, Maps and chats</string>
 </resources>

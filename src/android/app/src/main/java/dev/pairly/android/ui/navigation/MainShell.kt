@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,7 @@ import dev.pairly.android.ui.settings.SettingsScreen
 import dev.pairly.android.ui.theme.Pairly
 
 object Routes {
+    const val CONTINUE = "continue"
     const val HOME = "home"
     const val HELP = "help"
     const val SETTINGS = "settings"
@@ -79,13 +81,14 @@ object Routes {
     const val PAIR = "pair"
 
     fun feature(feature: Feature) = "feature/${feature.key}"
-    val topLevel = setOf(HOME, SETTINGS)
+    val topLevel = setOf(HOME, CONTINUE, SETTINGS)
 }
 
 private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
-private val tabs = listOf(
+private val tabs = listOfNotNull(
     Tab(Routes.HOME, R.string.nav_home, Icons.Rounded.Home),
+    if (android.os.Build.VERSION.SDK_INT >= 29) Tab(Routes.CONTINUE, R.string.continue_title, Icons.Rounded.Devices) else null,
     Tab(Routes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings)
 )
 
@@ -224,6 +227,9 @@ private fun PairlyNavHost(
         popEnterTransition = popEnter,
         popExitTransition = popExit
     ) {
+        composable(Routes.CONTINUE) {
+            dev.pairly.android.continuity.ui.ContinuityPage()
+        }
         composable(Routes.HOME) {
             CompositionLocalProvider(LocalAnimatedScope provides this) {
                 HomeScreen(

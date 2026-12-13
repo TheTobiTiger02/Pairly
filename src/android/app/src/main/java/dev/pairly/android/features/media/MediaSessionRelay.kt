@@ -41,6 +41,10 @@ object MediaSessionRelay {
     private val controllers = mutableListOf<Pair<MediaController, MediaController.Callback>>()
     private val artworkCache = mutableMapOf<String, Pair<Any?, String?>>()
 
+    // Continue uses the same Android listener, controller callbacks and artwork cache.
+    internal var onSessionsChanged: (() -> Unit)? = null
+    internal fun activeControllers(): List<MediaController> = controllers.map { it.first }
+
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { active ->
         bind(active.orEmpty())
     }
@@ -67,6 +71,7 @@ object MediaSessionRelay {
         manager = null
         unbindAll()
         artworkCache.clear()
+        onSessionsChanged?.invoke()
     }
 
     /** Sends the current state; used when a session to the PC becomes ready. */
@@ -100,7 +105,7 @@ object MediaSessionRelay {
 
     private fun bind(active: List<MediaController>) {
         unbindAll()
-        active.take(MAX_SESSIONS).forEach { controller ->
+        active.take(6).forEach { controller ->
             val callback = object : MediaController.Callback() {
                 override fun onPlaybackStateChanged(state: PlaybackState?) = scheduleSend()
                 override fun onMetadataChanged(metadata: MediaMetadata?) = scheduleSend()
@@ -119,6 +124,7 @@ object MediaSessionRelay {
     }
 
     private fun scheduleSend(immediate: Boolean = false) {
+        onSessionsChanged?.invoke()
         handler.removeCallbacks(sendRunnable)
         handler.postDelayed(sendRunnable, if (immediate) 0L else SEND_DEBOUNCE_MS)
     }
@@ -129,7 +135,7 @@ object MediaSessionRelay {
         val deviceId = ConnectionSettings(context).deviceId
 
         // Playing sessions first, then the rest in the system's own order (most recent first).
-        val sessions = controllers.map { it.first }
+        val sessions = controllers.take(MAX_SESSIONS).map { it.first }
             .filter { it.metadata != null || it.playbackState != null }
             .sortedByDescending { it.playbackState?.isPlaying() == true }
             .map { describe(context, it) }
@@ -170,7 +176,7 @@ object MediaSessionRelay {
     }
 
     /** Small JPEG of the cover, re-encoded only when the bitmap changes. */
-    private fun artwork(packageName: String, metadata: MediaMetadata?): String? {
+    internal fun artwork(packageName: String, metadata: MediaMetadata?): String? {
         val bitmap = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)

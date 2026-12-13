@@ -99,7 +99,7 @@ fun PairlyApp(
         val style = Pairly.style
         // Status and navigation bar icons follow the app's own light or dark choice, which can
         // differ from the system's.
-        val activity = androidx.compose.ui.platform.LocalContext.current as? androidx.activity.ComponentActivity
+        val activity = androidx.activity.compose.LocalActivity.current as? androidx.activity.ComponentActivity
         androidx.compose.runtime.LaunchedEffect(style.dark, activity) {
             val bars = androidx.activity.SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { style.dark }
             activity?.enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)

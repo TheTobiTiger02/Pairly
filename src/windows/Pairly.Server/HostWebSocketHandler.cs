@@ -12,6 +12,7 @@ using Pairly.Protocol;
 namespace Pairly.Server;
 
 public sealed class HostWebSocketHandler(
+    ContinuityLink continuity,
     DeviceRegistry devices,
     ClipboardHub clipboard,
     ClipboardRelay clipboardRelay,
@@ -109,6 +110,7 @@ public sealed class HostWebSocketHandler(
             {
                 if (connection.IsPhysicalDevice)
                 {
+                    continuity.Disconnected?.Invoke(connection.SessionId, connection.Generation);
                     devices.MarkConnected(connection.SessionId, connected: false);
                     fileShares.CancelSession(connection.SessionId);
                     mediaContent.CancelDevice(connection.SessionId);
@@ -162,6 +164,11 @@ public sealed class HostWebSocketHandler(
         {
             switch (envelope.Type)
             {
+                case ProtocolMessageTypes.Continuity:
+                    if (connection.IsPhysicalDevice && continuity.Receive is { } receive &&
+                        sessions.IsCurrent(connection.SessionId!, socket, connection.Generation))
+                        await receive(connection.SessionId!, connection.Generation, envelope.Payload);
+                    return;
                 case ProtocolMessageTypes.DeviceState:
                     // Only setup changes: battery updates arrive far too often for a refresh each.
                     if (HandleDeviceState(envelope, connection))
@@ -565,7 +572,7 @@ public sealed class HostWebSocketHandler(
             new SessionReadyPayload(
                 connection.SessionId!,
                 $"{connection.SessionId}:{connection.Generation}",
-                DateTimeOffset.UtcNow));
+                DateTimeOffset.UtcNow, ContinuityVersion: continuity.Receive is null ? 0 : 1));
         await WebSocketSessionHub.SendAsync(socket, ready, cancellationToken);
 
         // Every address this PC answers on, so the phone can fall back to Tailscale off the LAN.

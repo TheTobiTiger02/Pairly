@@ -69,7 +69,7 @@ object RestrictedSettings {
     }
 
     /** Android only restricts apps installed from an APK file, not ones from a store or over adb. */
-    private fun installedFromFile(context: Context): Boolean = try {
+    private fun installedFromFile(context: Context): Boolean = if (Build.VERSION.SDK_INT < 33) false else try {
         val source = context.packageManager.getInstallSourceInfo(context.packageName).packageSource
         source == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || source == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
     } catch (_: Exception) {

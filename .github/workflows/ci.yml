@@ -18,11 +18,15 @@ jobs:
         run: dotnet build Pairly.sln --configuration Release
       - name: Test harness
         run: dotnet run --project tests/Pairly.Tests/Pairly.Tests.csproj --configuration Release --no-build
+      - name: Test continuity
+        run: dotnet test tests/Pairly.Continuity.Tests --configuration Release --no-build
+      - name: Test browser handoff
+        run: node --test tests/browser-extension/*.cjs
       - name: Render every page and click through setup (fails on broken XAML or flows)
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/windows-screenshots'
-          $exe = 'src/windows/Pairly.Windows/bin/Release/net9.0-windows10.0.19041.0/Pairly.Windows.exe'
+          $exe = 'src/windows/Pairly.Windows/bin/Release/net9.0-windows10.0.22621.0/Pairly.Windows.exe'
           $process = Start-Process $exe -ArgumentList '--render-screenshots', "`"$out`"" -PassThru
           if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'Rendering timed out.' }
           $result = Join-Path $out 'result.txt'

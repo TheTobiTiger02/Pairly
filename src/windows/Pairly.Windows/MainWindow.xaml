@@ -337,6 +337,13 @@
                         <TextBlock Text="{l:Loc home}" Style="{StaticResource NavLabel}" />
                     </StackPanel>
                 </RadioButton>
+                <RadioButton x:Name="NavContinue" GroupName="MainNavigation" Tag="9" Style="{StaticResource NavPaneButton}"
+                             Checked="Navigate_Click" AutomationProperties.Name="{l:Loc continue_title}" ToolTip="{l:Loc continue_title}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE8B5;" Style="{StaticResource NavGlyph}" />
+                        <TextBlock Text="{l:Loc continue_title}" Style="{StaticResource NavLabel}" />
+                    </StackPanel>
+                </RadioButton>
                 <RadioButton x:Name="NavMessages" GroupName="MainNavigation" Tag="0" Style="{StaticResource NavPaneButton}"
                              Checked="Navigate_Click" AutomationProperties.Name="{l:Loc messages}" ToolTip="{l:Loc messages}">
                     <StackPanel Orientation="Horizontal">
@@ -1602,6 +1609,8 @@
                                                 </StackPanel>
                                             </DockPanel>
                                             <WrapPanel x:Name="HomeQuickActions" Margin="0,12,0,-6">
+                                                <Button Style="{StaticResource SecondaryButton}" Click="OpenContinue_Click" Margin="0,0,6,6"
+                                                        Content="{l:Loc continue_title}" />
                                                 <Button Style="{StaticResource SecondaryButton}" Click="SendFiles_Click" Margin="0,0,6,6"
                                                         ToolTip="{l:Loc send_files_to_this_phone_s_downloads_folder}" AutomationProperties.Name="{l:Loc send_files}">
                                                     <StackPanel Orientation="Horizontal">
@@ -2064,6 +2073,18 @@
                             <TextBlock Text="{l:Loc calls_audio_note}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Margin="2,12,0,0" />
                         </StackPanel>
                     </Grid>
+                </TabItem>
+                <TabItem>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="24,16,24,36">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{l:Loc settings}" Style="{StaticResource SubtleButton}" Click="ContinueSettings_Click" />
+                                <TextBlock Text="{l:Loc continue_title}" Style="{StaticResource PageTitle}" />
+                            </DockPanel>
+                            <TextBlock Name="ContinueStatus" TextWrapping="Wrap" Margin="0,8,0,12" />
+                            <StackPanel Name="ContinueContent" />
+                        </StackPanel>
+                    </ScrollViewer>
                 </TabItem>
             </TabControl>
         </Border>

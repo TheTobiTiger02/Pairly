@@ -64,6 +64,8 @@ object CallLogReader {
         return try {
             context.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", cleaned, null), Bundle())
             null
+        } catch (_: SecurityException) {
+            "permission"
         } catch (failure: RuntimeException) {
             failure.message ?: "The call could not be started."
         }

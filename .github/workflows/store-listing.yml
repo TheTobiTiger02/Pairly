@@ -46,7 +46,7 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $PWD 'artifacts/store-raw'
-          $exe = 'src/windows/Pairly.Windows/bin/Release/net9.0-windows10.0.19041.0/Pairly.Windows.exe'
+          $exe = 'src/windows/Pairly.Windows/bin/Release/net9.0-windows10.0.22621.0/Pairly.Windows.exe'
           $process = Start-Process $exe -ArgumentList '--render-store-screenshots', "`"$out`"" -PassThru
           if (-not $process.WaitForExit(600000)) { $process.Kill(); throw 'Rendering timed out.' }
           $result = Join-Path $out 'result.txt'

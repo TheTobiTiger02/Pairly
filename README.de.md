@@ -35,7 +35,11 @@ Nachrichten, Benachrichtigungen, Fotos, Dateien, eine gemeinsame Zwischenablage 
 | 📞 **Anrufe** | Sieh, wer anruft, und nimm Anrufe am PC an oder lehne sie ab. |
 | 👥 **Mehrere Handys** | Verbinde mehrere Android-Handys mit einem PC und wechsle zwischen ihnen. |
 
-Kein Konto, keine Cloud, keine Werbung, kein Tracking. Deine Daten fließen nur zwischen deinen eigenen Geräten, über eine verschlüsselte Verbindung, die fest an deinen PC gebunden ist. Beide Apps gibt es auf **Deutsch und Englisch**.
+Kein Konto, keine Cloud, keine Werbung, kein Tracking. Die Geräteverbindung ist verschlüsselt und an deinen PC gebunden. Optionale Mediensuchen nutzen externe Dienste. Details stehen in den [Datenschutzhinweisen](PRIVACY.md). Einige neue Bedienelemente sind noch auf Englisch.
+
+### Vorschau für Baton-Nutzer
+
+Unter **Fortsetzen** findest du die Übergabe von Browserseiten und Medien, die PC-Fernbedienung, Fensterstreaming, Audio in beide Richtungen und freigegebene Ordner. Dafür brauchst du passende Entwicklungsversionen auf beiden Geräten und mindestens Android 10. [Anleitung zum Wechsel von Baton](docs/baton-migration.md) (Englisch).
 
 ## In 3 Schritten startklar
 

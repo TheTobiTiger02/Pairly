@@ -46,6 +46,7 @@ import dev.pairly.android.features.sync.FeatureSyncController
 import dev.pairly.android.features.update.AppUpdater
 import dev.pairly.android.protocol.DeviceCapabilities
 import dev.pairly.android.protocol.ProtocolJson
+import dev.pairly.android.continuity.ContinuitySession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -608,6 +609,11 @@ class PairlyConnectionService : Service() {
             when (envelope.optString("type")) {
                 "session.challenge" -> handleSessionChallenge(envelope)
                 "session.ready" -> handleSessionReady(envelope)
+                "continuity.v1" -> {
+                    if (android.os.Build.VERSION.SDK_INT >= 29 && PairlyConnection.isConnected)
+                        ContinuitySession.receive(envelope.getJSONObject("payload").toString())
+                    "Continuity"
+                }
                 "host.endpoints" -> handleHostEndpoints(envelope)
                 "apps.list.request" -> handleAppsListRequest(envelope)
                 "apps.launch" -> {
@@ -863,6 +869,9 @@ class PairlyConnectionService : Service() {
             verifyingLegacyCandidates = false
         }
         completeAuthenticatedSession(readyDeviceId)
+        if (android.os.Build.VERSION.SDK_INT >= 29 && envelope.optJSONObject("payload")?.optInt("continuityVersion") == 1) {
+            ContinuitySession.connect(this, readyDeviceId, settings.hostId, settings.host, settings.certificateFingerprint, settings.trustKey)
+        }
         return "Connected to paired PC."
     }
 
@@ -1543,6 +1552,7 @@ class PairlyConnectionService : Service() {
             .putExtra(MirrorPermissionActivity.EXTRA_PROFILE, payload.optString("profile", "auto").ifBlank { "auto" })
 
         val pcSessionId = payload.optString("pcSessionId")
+        if (MirrorProjectionService.reuse(this, permissionIntent)) return "Resuming approved screen sharing."
         return when (MirrorConsentGate.request(this, permissionIntent, ::postMirrorPermissionNotification)) {
             MirrorConsentGate.Route.STARTED_DIRECTLY -> {
                 sendMirrorStatus(sessionId, pcSessionId, "Waiting for Android screen capture permission.")
@@ -1910,6 +1920,8 @@ class PairlyConnectionService : Service() {
     }
 
     private fun stopHeartbeat() {
+        MirrorProjectionService.clearIdle(this)
+        if (android.os.Build.VERSION.SDK_INT >= 29) ContinuitySession.stop()
         mainHandler.removeCallbacks(heartbeatRunnable)
         lastHeartbeatPongAt = 0L
     }
@@ -2048,6 +2060,12 @@ class PairlyConnectionService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(status))
     }
 
+    fun refreshActions() {
+        mainHandler.post {
+            if (instance === this && PairlyConnection.isConnected) updateNotification(PairlyConnection.status)
+        }
+    }
+
     private fun notification(status: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
@@ -2072,6 +2090,10 @@ class PairlyConnectionService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(t(R.string.app_name))
             .setContentText(status)
+            .setOnlyAlertOnce(true)
+            .apply {
+                if (Build.VERSION.SDK_INT >= 29) dev.pairly.android.continuity.ui.ContinuityNotifications.addAction(this@PairlyConnectionService, this)
+            }
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(R.drawable.ic_notification, t(R.string.notification_action_send_clipboard), sendClipboardIntent)

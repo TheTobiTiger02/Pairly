@@ -1,5 +1,6 @@
 package dev.pairly.android.features.shizuku
 
+import dev.pairly.android.continuity.Access
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -85,7 +86,7 @@ object ShizukuHelper {
         @Suppress("DEPRECATION")
         val version = app.packageManager.getPackageInfo(app.packageName, 0).versionCode
         rikka.shizuku.Shizuku.UserServiceArgs(ComponentName(app, ShizukuShellService::class.java))
-            .daemon(false).processNameSuffix("shell").version(version * 100 + 4)
+            .daemon(false).processNameSuffix("shell").version(version * 100 + 5)
     }
     private val refreshLoop = object : Runnable {
         override fun run() {
@@ -172,6 +173,24 @@ object ShizukuHelper {
     }
 
     /** Worker thread: brings the phone in line with the user's settings once the helper is up. */
+    fun syncSwipes(app: Context) {
+        val wanted = android.os.Build.VERSION.SDK_INT >= 29 &&
+            dev.pairly.android.continuity.ContinuitySettings.swipes(app) &&
+            dev.pairly.android.continuity.enabled(app, "handoff") &&
+            dev.pairly.android.continuity.ContinuitySession.grants and Access.HANDOFF != 0
+        if (wanted) start(app, "swipes") else stop("swipes")
+        val helper = shell ?: return
+        val context = app.applicationContext
+        worker.execute {
+            runCatching {
+                if (!wanted) helper.stopSwipes()
+                else helper.watchSwipes(object : ISwipeListener.Stub() {
+                    override fun onSwipe(dx: Float, dy: Float) = dev.pairly.android.continuity.handoff.Swipes.onSwipe(context, dx, dy)
+                })
+            }.onFailure { failed(helper) }
+        }
+    }
+
     private fun settle(app: Context, helper: IShizukuShell) {
         if (runCatching { helper.wirelessDebugging() }.isFailure) { failed(helper); return }
         ScreenCaptureAccess.syncInBackground(app)
@@ -188,6 +207,7 @@ object ShizukuHelper {
             setHelperCheck(HelperCheck.Working)
             refresh()
             runGrants(helper)
+            syncSwipes(app)
             stop(HOLDER_SETTLE)
         }
     }

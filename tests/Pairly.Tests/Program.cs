@@ -1466,14 +1466,26 @@ static async Task PhoneImageIngressRelaysImmediately()
         await desktop.ConnectAsync(new Uri($"{endpoint}?role=pc-app"), deadline.Token);
         var desktopReady = await ReceiveAsync(desktop);
         AssertEqual(ProtocolMessageTypes.SessionReady, desktopReady.Type);
+        AssertEqual(0, desktopReady.ReadPayload<SessionReadyPayload>()!.ContinuityVersion);
         var desktopId = desktopReady.ReadPayload<SessionReadyPayload>()!.DeviceId;
         AssertTrue(desktopId.StartsWith("pc-app-", StringComparison.Ordinal), "Desktop must know its assigned session identity.");
         AssertEqual(ProtocolMessageTypes.HostEndpoints, (await ReceiveAsync(desktop)).Type);
         AssertEqual(ProtocolMessageTypes.SessionChallenge, (await ReceiveAsync(desktop)).Type);
         await SendAsync(desktop, ProtocolMessageTypes.HeartbeatPing, desktopId, new HeartbeatPayload(desktopId, DateTimeOffset.UtcNow));
         AssertEqual(ProtocolMessageTypes.HeartbeatPong, (await ReceiveAsync(desktop)).Type);
+        var extension = app.Services.GetRequiredService<ContinuityLink>();
+        extension.Receive = async (id, generation, payload) =>
+        {
+            AssertEqual("phone-image-source", id);
+            AssertEqual("hello", payload.GetProperty("type").GetString());
+            await extension.SendAsync(id, new { type = "access", payload = new { grants = 0 } });
+        };
         await PairAsync(source, "phone-image-source");
         await PairAsync(peer, "phone-image-peer");
+        await SendAsync(source, ProtocolMessageTypes.Continuity, "phone-image-source", new { type = "hello", payload = new { handoff = false } });
+        var reply = await ReceiveAsync(source);
+        AssertEqual(ProtocolMessageTypes.Continuity, reply.Type);
+        AssertEqual("access", reply.Payload.GetProperty("type").GetString());
         var bytes = TestPng(96, 72, 512);
         var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
         // A real phone's clock can run ahead of the host by a few seconds.
@@ -1515,7 +1527,9 @@ static async Task PhoneImageIngressRelaysImmediately()
             await SendAsync(socket, ProtocolMessageTypes.PairHello, deviceId,
                 new PairHelloPayload(ticket.Code, deviceId, deviceId, "android", new(true, true, true, true, true)));
             AssertTrue((await ReceiveAsync(socket)).ReadPayload<PairConfirmPayload>()?.Accepted == true, "Pairing must succeed.");
-            AssertEqual(ProtocolMessageTypes.SessionReady, (await ReceiveAsync(socket)).Type);
+            var ready = await ReceiveAsync(socket);
+            AssertEqual(ProtocolMessageTypes.SessionReady, ready.Type);
+            AssertEqual(1, ready.ReadPayload<SessionReadyPayload>()!.ContinuityVersion);
             AssertEqual(ProtocolMessageTypes.HostEndpoints, (await ReceiveAsync(socket)).Type);
         }
         async Task SendAsync<T>(ClientWebSocket socket, string type, string deviceId, T payload) =>
