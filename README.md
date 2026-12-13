@@ -40,7 +40,7 @@ No account, no cloud, no ads, no tracking. Device sessions use an encrypted conn
 
 ### Continue preview for Baton users
 
-Continue brings activity handoff, browser tabs, PC remote, window streaming, two-way sound, shared folders and multi-device shortcuts into Pairly. The preview requires matching development builds and Android 10 or newer. [Set up Continue and migrate from Baton](docs/baton-migration.md).
+Continue brings activity handoff, browser tabs, PC remote, window streaming, two-way sound, shared folders and multi-device shortcuts into Pairly. Use Pairly 1.10.0 or later on both devices and Android 10 or newer. Choose which features to allow for each device under **Continue → Settings** on Windows. [Set up Continue and migrate from Baton](docs/baton-migration.md).
 
 ## Get started in 3 steps
 

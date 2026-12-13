@@ -39,7 +39,7 @@ Kein Konto, keine Cloud, keine Werbung, kein Tracking. Die Geräteverbindung ist
 
 ### Vorschau für Baton-Nutzer
 
-Unter **Fortsetzen** findest du die Übergabe von Browserseiten und Medien, die PC-Fernbedienung, Fensterstreaming, Audio in beide Richtungen und freigegebene Ordner. Dafür brauchst du passende Entwicklungsversionen auf beiden Geräten und mindestens Android 10. [Anleitung zum Wechsel von Baton](docs/baton-migration.md) (Englisch).
+Unter **Fortsetzen** findest du die Übergabe von Browserseiten und Medien, die PC-Fernbedienung, Fensterstreaming, Audio in beide Richtungen und freigegebene Ordner. Dafür brauchst du auf beiden Geräten Pairly ab Version 1.10.0 und mindestens Android 10. Unter **Fortsetzen → Einstellungen** auf dem PC legst du die Freigaben für jedes Gerät einzeln fest. [Anleitung zum Wechsel von Baton](docs/baton-migration.md) (Englisch).
 
 ## In 3 Schritten startklar
 

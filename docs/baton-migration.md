@@ -1,6 +1,6 @@
 # Moving from Baton to Pairly Continue
 
-This is a development build. Keep Baton available for rollback while you check each workflow on your own hardware. Routine feature work belongs in Pairly. Keep standalone Baton in maintenance until the checks below pass.
+Continue is available as a preview in Pairly 1.10.0 and later. Update both devices before setting it up. Keep Baton available for rollback while you check each workflow on your hardware. The public Android APK excludes the optional Samsung Edge panel.
 
 ## Set up one device first
 
