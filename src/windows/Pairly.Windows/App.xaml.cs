@@ -90,6 +90,9 @@ public partial class App : System.Windows.Application
         SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         ClipboardSync = new WindowsClipboardSync(Dispatcher);
+        // WPF can still process StartupUri after Shutdown() during startup.
+        // Only the mutex owner has a host and clipboard service for the dashboard.
+        StartupUri = new Uri("MainWindow.xaml", UriKind.Relative);
         base.OnStartup(e);
     }
 
