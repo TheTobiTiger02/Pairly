@@ -33,6 +33,8 @@ public sealed class PairlyServer
     /// </summary>
     public ContinuityLink? Continuity => _app?.Services.GetService<ContinuityLink>();
 
+    public MirrorSessionRegistry? Mirrors => _app?.Services.GetService<MirrorSessionRegistry>();
+
     public Streaming.MirrorStreamHub? MirrorStreams =>
         _app?.Services.GetService<Streaming.MirrorStreamHub>();
 
@@ -1317,11 +1319,12 @@ public sealed class PairlyServer
 
         app.MapPost("/v1/mirror/{deviceId}/stop", async (
             string deviceId,
+            string? sessionId,
             MirrorSessionRegistry mirrors,
             WebSocketSessionHub sessions,
             CancellationToken cancellationToken) =>
         {
-            var session = mirrors.Stop(deviceId);
+            var session = sessionId is null ? mirrors.Stop(deviceId) : mirrors.StopViewer(deviceId, sessionId);
             if (session is null)
             {
                 return Results.NotFound();
@@ -1332,7 +1335,8 @@ public sealed class PairlyServer
                 "pc-host",
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
                 new MirrorSignalPayload(session.SessionId, deviceId, "stop", string.Empty));
-            await sessions.SendAsync(deviceId, envelope, cancellationToken);
+            if (!await sessions.SendAsync(deviceId, envelope, cancellationToken))
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             return Results.Ok(session);
         });
 

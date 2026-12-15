@@ -1132,6 +1132,16 @@
                                                 </StackPanel>
                                             </DockPanel>
                                         </Border>
+                                        <Border Style="{StaticResource SettingsCard}" IsEnabled="{Binding IsChecked, ElementName=StartWithWindowsCheck}">
+                                            <DockPanel>
+                                                <TextBlock Text="&#xE921;" Style="{StaticResource SettingsCardGlyph}" />
+                                                <CheckBox x:Name="StartMinimizedCheck" Style="{StaticResource ToggleSwitch}"
+                                                          DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"
+                                                          AutomationProperties.Name="{l:Loc start_minimized}"
+                                                          Checked="StartMinimizedCheck_Changed" Unchecked="StartMinimizedCheck_Changed" />
+                                                <TextBlock Text="{l:Loc start_minimized}" Style="{StaticResource SettingsCardTitle}" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                        </Border>
                                         <TextBlock Text="{l:Loc updates}" Style="{StaticResource SettingsGroupHeader}" />
                                         <Border Style="{StaticResource SettingsCard}">
                                             <DockPanel>

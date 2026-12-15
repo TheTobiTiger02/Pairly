@@ -196,6 +196,7 @@ public partial class MirrorWindow : Window
     /// </summary>
     public void Attach(StreamConnection connection, MirrorVideoFormat format)
     {
+        MirrorSessionId = connection.SessionId;
         if (_pendingStream is { } stale)
         {
             stale.Connection.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -873,8 +874,12 @@ public partial class MirrorWindow : Window
 
     private void MirrorWindow_Closing(object? sender, CancelEventArgs e) => SaveSettings();
 
+    internal bool IsClosed { get; private set; }
+    internal string? MirrorSessionId { get; set; }
+
     private void MirrorWindow_Closed(object? sender, EventArgs e)
     {
+        IsClosed = true;
         _statsTimer.Stop();
         _idleTimer.Stop();
         if (_pendingStream is { } pending)

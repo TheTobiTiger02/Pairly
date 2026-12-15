@@ -10,6 +10,8 @@ internal sealed class DesktopPreferences
         "Pairly",
         "desktop-preferences.json");
 
+    public bool StartMinimized { get; set; } = true;
+
     public bool MinimizeToTray { get; set; } = true;
 
     /// <summary>Show a Windows notification when a new notification arrives on the phone.</summary>

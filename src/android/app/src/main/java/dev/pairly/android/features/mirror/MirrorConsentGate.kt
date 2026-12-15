@@ -32,6 +32,22 @@ object MirrorConsentGate {
     @Volatile
     private var pending: Intent? = null
 
+    @Volatile private var requestedSession: String? = null
+
+    @Synchronized fun begin(sessionId: String) {
+        requestedSession = sessionId
+        pending = null
+    }
+
+    fun isCurrent(sessionId: String?): Boolean = sessionId != null && sessionId == requestedSession
+
+    @Synchronized fun cancel(sessionId: String): Boolean {
+        if (!isCurrent(sessionId)) return false
+        requestedSession = null
+        pending = null
+        return true
+    }
+
     fun onAppVisible(context: Context) {
         isAppVisible = true
         pending?.let { request ->
@@ -62,10 +78,6 @@ object MirrorConsentGate {
         } else {
             Route.WAITING_FOR_APP
         }
-    }
-
-    fun clearPending() {
-        pending = null
     }
 
     private fun canDrawOverlays(context: Context): Boolean =

@@ -109,6 +109,7 @@ public partial class MainWindow : Window
         _initializingPreferences = false;
 
         _initializingStartupSetting = true;
+        StartMinimizedCheck.IsChecked = _preferences.StartMinimized;
         StartWithWindowsCheck.IsChecked = StartupRegistration.IsEnabled;
         ShowStartupStatus(() => StartupRegistration.IsEnabled
             ? L.T("pairly_will_reconnect_after_you_sign_in")
@@ -485,10 +486,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ShowDashboard()
+    internal void ShowDashboard()
     {
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
 
@@ -819,6 +820,13 @@ public partial class MainWindow : Window
 
     private static string Truncate(string text, int length) =>
         text.Length <= length ? text : text[..(length - 1)] + "…";
+
+    private void StartMinimizedCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializingStartupSetting || App.ScreenshotDirectory is not null) return;
+        _preferences.StartMinimized = StartMinimizedCheck.IsChecked == true;
+        _preferences.Save();
+    }
 
     private void StartWithWindowsCheck_Changed(object sender, RoutedEventArgs e)
     {
@@ -1947,7 +1955,7 @@ public partial class MainWindow : Window
             }
         }
 
-        await RequestMirrorStartAsync(device.DeviceId, request);
+        if (!window.IsClosed) await RequestMirrorStartAsync(window, device.DeviceId, request);
     }
 
     /// <summary>Starts an ADB-mode stream for [window]; null when ADB mode is unavailable.</summary>
@@ -1968,6 +1976,11 @@ public partial class MainWindow : Window
             }
 
             var session = await launcher.StartAsync(device.DeviceId, serial, request, CancellationToken.None);
+            if (window.IsClosed)
+            {
+                session.Dispose();
+                return null;
+            }
             window.IsAdbSession = true;
             _adbSessions[window] = session;
             _streamWindows[(device.DeviceId, session.VideoStreamId)] = window;
@@ -2014,27 +2027,15 @@ public partial class MainWindow : Window
                 return;
             }
 
-            try
-            {
-                await _host.PostAsync($"v1/mirror/{Uri.EscapeDataString(deviceId)}/stop", content: null);
-            }
-            catch (HttpRequestException)
-            {
-                // The host may already be shutting down.
-            }
-
-            Dispatcher.Invoke(() => MirrorStatusText.Text = L.T("mirror_stopped"));
+            if (mirrorWindow.MirrorSessionId is { } id)
+                await StopViewerAsync(deviceId, id);
         };
 
         return mirrorWindow;
     }
 
-    /// <summary>
-    /// The one subscriber to accepted video streams. A stream only exists because the PC minted a
-    /// ticket for it, so an arriving stream always has a viewer to go to: the open window for that
-    /// phone, or a new one. Before this, each window subscribed itself and a stream arriving with
-    /// no window open was silently dropped.
-    /// </summary>
+    // A window is allocated before requesting a stream. A late socket must never
+    // recreate a viewer that the user has already closed.
     private void OnMirrorStreamReady(StreamConnection connection, MirrorVideoFormat format)
     {
         Dispatcher.BeginInvoke(() =>
@@ -2046,6 +2047,12 @@ public partial class MainWindow : Window
                 return;
             }
 
+            if (_embeddedServer.Mirrors?.GetActiveForDevice(format.DeviceId)?.SessionId != connection.SessionId)
+            {
+                _ = connection.DisposeAsync();
+                return;
+            }
+
             if (_activeMirrorWindow is MirrorWindow existing
                 && string.Equals(existing.DeviceId, format.DeviceId, StringComparison.Ordinal))
             {
@@ -2053,14 +2060,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            _activeMirrorWindow?.Close();
-
-            var deviceName = _devices.FirstOrDefault(item => item.Device.DeviceId == format.DeviceId)?.Device.DisplayName
-                ?? format.DeviceId;
-            var mirrorWindow = CreateMirrorWindow(deviceName, format.DeviceId, $"{format.Codec} {format.Width}x{format.Height}");
-            _activeMirrorWindow = mirrorWindow;
-            mirrorWindow.Show();
-            mirrorWindow.Attach(connection, format);
+            _ = connection.DisposeAsync();
         });
     }
 
@@ -2123,7 +2123,8 @@ public partial class MainWindow : Window
             }
 
             if (_activeMirrorWindow is MirrorWindow window
-                && string.Equals(window.DeviceId, connection.DeviceId, StringComparison.Ordinal))
+                && string.Equals(window.DeviceId, connection.DeviceId, StringComparison.Ordinal)
+                && _embeddedServer.Mirrors?.GetActiveForDevice(connection.DeviceId)?.SessionId == connection.SessionId)
             {
                 window.AttachControl(connection);
                 return;
@@ -2138,7 +2139,8 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(() =>
         {
             if (_activeMirrorWindow is MirrorWindow window
-                && string.Equals(window.DeviceId, connection.DeviceId, StringComparison.Ordinal))
+                && string.Equals(window.DeviceId, connection.DeviceId, StringComparison.Ordinal)
+                && _embeddedServer.Mirrors?.GetActiveForDevice(connection.DeviceId)?.SessionId == connection.SessionId)
             {
                 window.AttachAudio(connection);
                 return;
@@ -2162,7 +2164,24 @@ public partial class MainWindow : Window
         return new MirrorRequest(maxWidth, maxHeight, maxFps, profile, "h264");
     }
 
-    private async Task RequestMirrorStartAsync(string deviceId, MirrorRequest request)
+    private async Task StopViewerAsync(string deviceId, string? sessionId)
+    {
+        var url = $"v1/mirror/{Uri.EscapeDataString(deviceId)}/stop";
+        if (sessionId != null) url += $"?sessionId={Uri.EscapeDataString(sessionId)}";
+        try
+        {
+            using var response = await _host.PostAsync(url, content: null);
+            response.EnsureSuccessStatusCode();
+            if (_activeMirrorWindow is null) MirrorStatusText.Text = L.T("mirror_stopped");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            if (_activeMirrorWindow is null)
+                MirrorStatusText.Text = UserFacingError(L.T("the_phone_screen_could_not_be_stopped_cleanl"), ex);
+        }
+    }
+
+    private async Task RequestMirrorStartAsync(MirrorWindow window, string deviceId, MirrorRequest request)
     {
         var query = new Dictionary<string, string>
         {
@@ -2180,7 +2199,7 @@ public partial class MainWindow : Window
 
         try
         {
-            var response = await _host.PostAsync(url, content: null);
+            using var response = await _host.PostAsync(url, content: null);
             if (!response.IsSuccessStatusCode)
             {
                 Dispatcher.Invoke(() =>
@@ -2188,7 +2207,16 @@ public partial class MainWindow : Window
                 return;
             }
 
-            Dispatcher.Invoke(() => MirrorStatusText.Text = L.T("mirroring_active_in_a_separate_window"));
+            var session = await response.Content.ReadFromJsonAsync<MirrorSession>(JsonOptions)
+                ?? throw new InvalidDataException("Missing mirror session.");
+            if (window.IsClosed)
+            {
+                if (window.MirrorSessionId != session.SessionId)
+                    await StopViewerAsync(deviceId, session.SessionId);
+                return;
+            }
+            window.MirrorSessionId = session.SessionId;
+            MirrorStatusText.Text = L.T("mirroring_active_in_a_separate_window");
         }
         catch (Exception ex)
         {
@@ -2235,9 +2263,8 @@ public partial class MainWindow : Window
             }
             else
             {
-                await _host.PostAsync($"v1/mirror/{Uri.EscapeDataString(device.DeviceId)}/stop", content: null);
+                await StopViewerAsync(device.DeviceId, null);
             }
-            MirrorStatusText.Text = L.T("mirror_stopped");
         }
         catch (Exception ex)
         {

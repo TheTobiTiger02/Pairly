@@ -507,6 +507,7 @@
   <data name="sms_permission" xml:space="preserve"><value>SMS permission: {0}.</value></data>
   <data name="sms_send_failed" xml:space="preserve"><value>SMS send failed: {0}. {1}</value></data>
   <data name="sms_sent_by" xml:space="preserve"><value>SMS sent by {0}.</value></data>
+  <data name="start_minimized" xml:space="preserve"><value>Start minimized in the notification area</value></data>
   <data name="start_pairly_when_i_sign_in_to_windows" xml:space="preserve"><value>Start Pairly when I sign in to Windows</value></data>
   <data name="start_when_i_sign_in_to_windows" xml:space="preserve"><value>Start when I sign in to Windows</value></data>
   <data name="starting" xml:space="preserve"><value>Starting</value></data>
