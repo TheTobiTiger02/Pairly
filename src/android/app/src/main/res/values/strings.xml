@@ -435,7 +435,7 @@
     <string name="continue_chat">Continue WhatsApp chats and drafts</string>
     <string name="continue_lookups">Look up missing video titles on YouTube</string>
     <string name="continue_hotspot">Allow the PC to open hotspot settings</string>
-    <string name="continue_ready">Keep screen sharing ready for up to four idle hours after approval</string>
+    <string name="continue_ready">Keep sharing ready for up to four hours after an interruption. Closing the PC mirror ends sharing.</string>
     <string name="continue_autoopen">Open media downloaded from shared folders</string>
     <string name="continue_quiet">Keep alerts on this phone while in use</string>
     <string name="continue_silent">Skip silent notifications</string>

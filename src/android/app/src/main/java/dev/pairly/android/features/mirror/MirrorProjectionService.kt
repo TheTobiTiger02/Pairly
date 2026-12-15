@@ -21,6 +21,7 @@ import org.json.JSONObject
 class MirrorProjectionService : Service() {
 
     private var mirrorSession: StreamMirrorSession? = null
+    private var projectionSessionId: String? = null
     private var capture: ProjectionVideoSource? = null
     private var activeProjection: android.media.projection.MediaProjection? = null
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -30,6 +31,7 @@ class MirrorProjectionService : Service() {
     private fun endProjection() {
         handler.removeCallbacks(expire)
         idleDevice = null
+        projectionSessionId = null
         releasing = true
         stopSession("Screen sharing ended.")
         if (capture != null) capture?.stopProjection() else runCatching { activeProjection?.stop() }
@@ -59,15 +61,10 @@ class MirrorProjectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> {
-                if (mirrorSession != null) stopSession("The PC ended the mirror.")
-                if (idleDevice != null) return START_NOT_STICKY
-                endProjection()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_RELEASE -> {
+            ACTION_STOP, ACTION_RELEASE -> {
+                // A user close ends the consent even if the socket already went idle.
+                if (intent.action == ACTION_STOP && projectionSessionId != null &&
+                    intent.getStringExtra(EXTRA_SESSION_ID) != projectionSessionId) return START_NOT_STICKY
                 endProjection()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -86,7 +83,7 @@ class MirrorProjectionService : Service() {
                 return START_NOT_STICKY
             }
 
-            ACTION_START -> startSession(intent)
+            ACTION_START -> startSession(intent, startId)
         }
 
         // START_NOT_STICKY throughout: a restarted service has no MediaProjection token, so a
@@ -95,7 +92,7 @@ class MirrorProjectionService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startSession(intent: Intent) {
+    private fun startSession(intent: Intent, startId: Int) {
         startMirrorForeground()
 
         val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -113,6 +110,15 @@ class MirrorProjectionService : Service() {
         val port = intent.getIntExtra(EXTRA_STREAM_PORT, 0)
         val ticket = intent.getStringExtra(EXTRA_STREAM_TICKET).orEmpty()
         val streamId = intent.getLongExtra(EXTRA_STREAM_ID, 0L)
+
+        // A consent dialog or a queued start can finish after the viewer closed.
+        if (!MirrorConsentGate.isCurrent(sessionId)) {
+            if (activeProjection == null) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+            return
+        }
 
         val reuse = resultData == null && idleDevice == deviceId && capture != null &&
             dev.pairly.android.continuity.enabled(this, "ready")
@@ -142,6 +148,7 @@ class MirrorProjectionService : Service() {
             return
         }
 
+        projectionSessionId = sessionId
         lateinit var session: StreamMirrorSession
         session = StreamMirrorSession(
             context = this,
@@ -197,13 +204,6 @@ class MirrorProjectionService : Service() {
 
     override fun onDestroy() {
         endProjection()
-        // An unexpected destroy leaves the PC waiting, so it is told the session needs the user
-        // rather than being left to time out.
-        mirrorSession?.let {
-            it.stop("The mirror service was stopped by the system.")
-            mirrorSession = null
-            FeatureSyncController.sendDeviceState(this, mirroringActive = false)
-        }
         super.onDestroy()
     }
 

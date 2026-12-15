@@ -659,7 +659,7 @@ class PairlyConnectionService : Service() {
                 "stream.open" -> handleStreamOpen(envelope)
                 "mirror.quality" -> handleMirrorQuality(envelope)
                 "mirror.keyframe.request" -> handleMirrorKeyframeRequest()
-                "mirror.stop" -> handleMirrorStop()
+                "mirror.stop" -> handleMirrorStop(envelope)
                 "sms.send" -> handleSmsSend(envelope)
                 "mirror.input" -> {
                     handleMirrorInput(envelope)
@@ -1552,6 +1552,7 @@ class PairlyConnectionService : Service() {
             .putExtra(MirrorPermissionActivity.EXTRA_PROFILE, payload.optString("profile", "auto").ifBlank { "auto" })
 
         val pcSessionId = payload.optString("pcSessionId")
+        MirrorConsentGate.begin(sessionId)
         if (MirrorProjectionService.reuse(this, permissionIntent)) return "Resuming approved screen sharing."
         return when (MirrorConsentGate.request(this, permissionIntent, ::postMirrorPermissionNotification)) {
             MirrorConsentGate.Route.STARTED_DIRECTLY -> {
@@ -1605,9 +1606,15 @@ class PairlyConnectionService : Service() {
         )
     }
 
-    private fun handleMirrorStop(): String {
-        startService(Intent(this, MirrorProjectionService::class.java).setAction(MirrorProjectionService.ACTION_STOP))
-        FeatureSyncController.sendDeviceState(this, mirroringActive = false)
+    private fun handleMirrorStop(envelope: JSONObject): String {
+        val sessionId = envelope.optJSONObject("payload")?.optString("sessionId").orEmpty()
+        if (sessionId.isBlank()) return "Missing mirror session"
+        if (MirrorConsentGate.cancel(sessionId)) {
+            getSystemService(NotificationManager::class.java).cancel(MIRROR_PERMISSION_NOTIFICATION_ID)
+        }
+        startService(Intent(this, MirrorProjectionService::class.java)
+            .setAction(MirrorProjectionService.ACTION_STOP)
+            .putExtra(MirrorProjectionService.EXTRA_SESSION_ID, sessionId))
         return "Mirror stop requested"
     }
 

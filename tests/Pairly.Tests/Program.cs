@@ -16,6 +16,7 @@ using Pairly.Server.Streaming;
 
 var tests = new (string Name, Func<Task> Run)[]
 {
+    ("manual launches repeatedly activate the running dashboard", DashboardActivation),
     ("protocol round-trips clipboard payload", RunSync(ProtocolRoundTripsClipboardPayload)),
     ("file share saves verified files to the share folder", RunSync(FileShareSavesVerifiedFiles)),
     ("file share rejects damaged, oversized and foreign transfers", RunSync(FileShareRejectsBadTransfers)),
@@ -105,6 +106,21 @@ if (failed > 0)
 }
 
 Console.WriteLine($"{tests.Length} test(s) passed.");
+
+static async Task DashboardActivation()
+{
+    using var stopping = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var requests = new SemaphoreSlim(0);
+    var name = $"Pairly.Test.{Guid.NewGuid():N}";
+    var listener = Pairly.Windows.DashboardActivation.ListenAsync(name, () => requests.Release(), stopping.Token);
+    for (var i = 0; i < 3; i++)
+    {
+        Pairly.Windows.DashboardActivation.Request(name);
+        await requests.WaitAsync(stopping.Token);
+    }
+    stopping.Cancel();
+    await listener;
+}
 
 static Func<Task> RunSync(Action action) => () =>
 {
@@ -1639,6 +1655,16 @@ static void MirrorRegistryKeepsOneActiveSessionPerDevice()
     var stopped = mirrors.Stop("phone-a");
     AssertEqual(prepared.SessionId, stopped?.SessionId);
     AssertFalse(stopped?.Active == true, "Expected stopped mirror session to be inactive.");
+
+    var first = mirrors.Start("phone-a", null)!;
+    mirrors.StopSession(first.SessionId); // The socket closed before the window's explicit stop.
+    AssertEqual(first.SessionId, mirrors.StopViewer("phone-a", first.SessionId)?.SessionId);
+    var second = mirrors.Start("phone-a", null)!;
+    var replacement = mirrors.Start("phone-a", null)!;
+    AssertTrue(second.SessionId != replacement.SessionId, "A reopened viewer needs its own session.");
+    AssertTrue(mirrors.StopViewer("phone-a", second.SessionId) is null, "Ignore a delayed close.");
+    AssertTrue(mirrors.StopViewer("phone-b", replacement.SessionId) is null, "Reject a different device.");
+    AssertEqual(replacement.SessionId, mirrors.GetActiveForDevice("phone-a")?.SessionId);
 }
 
 static void MirrorRegistryEnforcesGlobalSessionAndLease()

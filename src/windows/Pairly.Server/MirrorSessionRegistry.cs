@@ -24,12 +24,12 @@ public sealed class MirrorSessionRegistry
     private readonly ConcurrentDictionary<string, string> _activeByDeviceId = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
-    public MirrorSession Prepare(string deviceId, TimeSpan? lease = null)
+    public MirrorSession Prepare(string deviceId, TimeSpan? lease = null, bool reuseActive = true)
     {
         lock (_gate)
         {
             PruneExpiredLocked(DateTimeOffset.UtcNow);
-            if (_activeByDeviceId.TryGetValue(deviceId, out var existingSessionId)
+            if (reuseActive && _activeByDeviceId.TryGetValue(deviceId, out var existingSessionId)
                 && _bySessionId.TryGetValue(existingSessionId, out var existing)
                 && existing.Active)
             {
@@ -63,7 +63,7 @@ public sealed class MirrorSessionRegistry
             PruneExpiredLocked(DateTimeOffset.UtcNow);
             var session = sessionId is not null && _bySessionId.TryGetValue(sessionId, out var existing)
                 ? existing
-                : Prepare(deviceId, lease);
+                : Prepare(deviceId, lease, reuseActive: false);
 
             if (!string.Equals(session.DeviceId, deviceId, StringComparison.Ordinal))
             {
@@ -124,6 +124,19 @@ public sealed class MirrorSessionRegistry
             }
 
             return DeactivateLocked(session, state);
+        }
+    }
+
+    // A socket shutdown can mark the session stopped before the window sends its
+    // explicit release. Forward that release, unless a newer mirror owns the device.
+    public MirrorSession? StopViewer(string deviceId, string sessionId)
+    {
+        lock (_gate)
+        {
+            if (!_bySessionId.TryGetValue(sessionId, out var session) || session.DeviceId != deviceId ||
+                (_activeByDeviceId.TryGetValue(deviceId, out var current) && current != sessionId))
+                return null;
+            return DeactivateLocked(session, "stopped");
         }
     }
 

@@ -2,12 +2,11 @@ using System.Windows;
 using Microsoft.Win32;
 using System.Security.Principal;
 
-using Pairly.Windows.Localization;
-
 namespace Pairly.Windows;
 
 public partial class App : System.Windows.Application
 {
+    private readonly CancellationTokenSource _activation = new();
     private Mutex? _instanceMutex;
     private bool _ownsInstanceMutex;
 
@@ -55,8 +54,9 @@ public partial class App : System.Windows.Application
         ThemeManager.Preference = Preferences.Theme;
         ThemeManager.Accent = Preferences.Accent ?? "Violet";
 
-        StartHidden = ScreenshotDirectory is null && e.Args.Any(argument => string.Equals(argument, "--background", StringComparison.OrdinalIgnoreCase))
-            || StartupRegistration.LaunchedByStartupTask();
+        var startup = ScreenshotDirectory is null && (e.Args.Any(argument =>
+            string.Equals(argument, "--background", StringComparison.OrdinalIgnoreCase)) || StartupRegistration.LaunchedByStartupTask());
+        StartHidden = startup && Preferences.StartMinimized;
         var userIdentity = WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
         _instanceMutex = new Mutex(false, ScreenshotDirectory is null ? $@"Local\Pairly.Host.{userIdentity}" : $@"Local\Pairly.Screenshots.{userIdentity}");
         try
@@ -68,29 +68,38 @@ public partial class App : System.Windows.Application
             _ownsInstanceMutex = true;
         }
 
+        var pipe = $"Pairly.Dashboard.{userIdentity}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
         if (!_ownsInstanceMutex)
         {
-            if (!StartHidden)
-            {
-                System.Windows.MessageBox.Show(
-                    L.T("pairly_is_already_running_for_this_windows_u"),
-                    L.T("pairly_is_already_running"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            }
+            if (!startup && ScreenshotDirectory is null) DashboardActivation.Request(pipe);
             Shutdown();
             return;
+        }
+
+        if (ScreenshotDirectory is null)
+        {
+            _ = DashboardActivation.ListenAsync(pipe, () => Dispatcher.BeginInvoke(() =>
+            {
+                // A manual launch can arrive before Loaded finishes starting the host.
+                StartHidden = false;
+                if (MainWindow is MainWindow dashboard && dashboard.IsLoaded) dashboard.ShowDashboard();
+            }), _activation.Token);
         }
 
         ThemeManager.ApplySystemTheme(Resources);
         SystemEvents.UserPreferenceChanged += SystemEvents_UserPreferenceChanged;
         SystemParameters.StaticPropertyChanged += SystemParameters_StaticPropertyChanged;
         ClipboardSync = new WindowsClipboardSync(Dispatcher);
+        // WPF can still process StartupUri after Shutdown() during startup.
+        // Only the mutex owner has a host and clipboard service for the dashboard.
+        StartupUri = new Uri("MainWindow.xaml", UriKind.Relative);
         base.OnStartup(e);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _activation.Cancel();
+        _activation.Dispose();
         ClipboardSync?.Dispose();
         SystemEvents.UserPreferenceChanged -= SystemEvents_UserPreferenceChanged;
         SystemParameters.StaticPropertyChanged -= SystemParameters_StaticPropertyChanged;

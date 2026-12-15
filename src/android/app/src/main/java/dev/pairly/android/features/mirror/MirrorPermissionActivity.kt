@@ -25,6 +25,7 @@ class MirrorPermissionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!MirrorConsentGate.isCurrent(intent.getStringExtra(EXTRA_SESSION_ID))) return finish()
 
         // Android only lets an app capture other apps' sound with the microphone permission.
         // Ask once, right when mirroring starts, where the reason is obvious; a "no" is remembered
@@ -48,6 +49,7 @@ class MirrorPermissionActivity : Activity() {
     }
 
     private fun requestCapture() {
+        if (!MirrorConsentGate.isCurrent(intent.getStringExtra(EXTRA_SESSION_ID))) return finish()
         // With Shizuku, Android can be told to skip its consent dialog (see ScreenCaptureAccess);
         // the intent below then returns the grant at once.
         ScreenCaptureAccess.ensure(this)
@@ -60,7 +62,7 @@ class MirrorPermissionActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
-        if (requestCode != captureRequestCode) {
+        if (requestCode != captureRequestCode || !MirrorConsentGate.isCurrent(intent.getStringExtra(EXTRA_SESSION_ID))) {
             finish()
             return
         }

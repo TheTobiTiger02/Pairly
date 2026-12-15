@@ -435,7 +435,7 @@
     <string name="continue_chat">WhatsApp-Chats und Entwürfe fortsetzen</string>
     <string name="continue_lookups">Fehlende Videotitel bei YouTube nachschlagen</string>
     <string name="continue_hotspot">Hotspot-Einstellungen vom PC öffnen lassen</string>
-    <string name="continue_ready">Bildschirmfreigabe nach Zustimmung bis zu vier Stunden im Leerlauf bereithalten</string>
+    <string name="continue_ready">Freigabe nach einer Unterbrechung bis zu vier Stunden bereithalten. Das Schließen des PC-Fensters beendet die Freigabe.</string>
     <string name="continue_autoopen">Medien aus freigegebenen Ordnern nach dem Download öffnen</string>
     <string name="continue_quiet">Bei Nutzung nur auf dem Handy benachrichtigen</string>
     <string name="continue_silent">Lautlose Benachrichtigungen überspringen</string>
