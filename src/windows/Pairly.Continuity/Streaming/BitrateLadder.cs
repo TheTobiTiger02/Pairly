@@ -2,7 +2,7 @@ using Pairly.Server.Streaming;
 namespace Pairly.Continuity.Streaming;
 
 /// <summary>How much a stream may use: adapt to the link, always the best, or little.</summary>
-public enum StreamQuality { Auto, High, DataSaver }
+public enum StreamQuality { Auto, High, DataSaver, Performance }
 
 /// <summary>
 /// The bitrate of one stream, stepped down the moment the link can't keep up (the phone fell
@@ -34,6 +34,7 @@ public sealed class BitrateLadder
         (_best, _worst) = quality switch
         {
             StreamQuality.High => (0, 0),
+            StreamQuality.Performance => (1, Steps.Length - 1),
             StreamQuality.DataSaver => (2, Steps.Length - 1),
             _ => (0, Steps.Length - 1)
         };
@@ -97,6 +98,16 @@ public sealed class BitrateLadder
         _step--;
         _changedAt = now;
         return Bitrate;
+    }
+
+    public static bool OutsideLan(System.Net.IPAddress? address)
+    {
+        if (address == null) return false;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(address)) return false;
+        var bytes = address.GetAddressBytes();
+        if (bytes.Length == 16) return !address.IsIPv6LinkLocal && (bytes[0] & 0xfe) != 0xfc;
+        return bytes is not ([10, ..] or [172, >= 16 and <= 31, ..] or [192, 168, ..] or [169, 254, ..]);
     }
 
     /// <summary>Tailscale addresses (100.64.0.0/10): the phone is away from home.</summary>

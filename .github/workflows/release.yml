@@ -377,7 +377,9 @@ jobs:
           $deadline = (Get-Date).AddMinutes(20)
           do {
             Start-Sleep -Seconds 30
-            $result = Invoke-RestMethod -Uri "$api/submissions/$submissionId/status" -Headers $headers
+            # Partner Center can return a transient 500 after accepting a submission.
+            # Retry only this read, never the submission itself.
+            $result = Invoke-RestMethod -Uri "$api/submissions/$submissionId/status" -Headers $headers -MaximumRetryCount 3 -RetryIntervalSec 10
             Write-Host "Partner Center: $($result.status)"
           } while ($result.status -notin ($accepted + $rejected) -and (Get-Date) -lt $deadline)
 

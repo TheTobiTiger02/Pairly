@@ -2143,6 +2143,7 @@ static void MirrorQualityPolicyMatchesAndroidPolicy()
         (MirrorProfile.Auto, 9_953_280, MirrorDegradationPreference.MaintainFramerate),
         (MirrorProfile.Balanced, 7_962_624, MirrorDegradationPreference.MaintainFramerate),
         (MirrorProfile.Sharpness, 13_934_592, MirrorDegradationPreference.MaintainResolution),
+        (MirrorProfile.DataSaver, 2_000_000, MirrorDegradationPreference.MaintainFramerate),
         (MirrorProfile.LowLatency, 5_971_968, MirrorDegradationPreference.MaintainFramerate)
     };
 

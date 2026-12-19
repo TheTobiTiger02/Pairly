@@ -15,7 +15,8 @@ public enum MirrorProfile
     Sharpness,
 
     /// <summary>Interactive use. Lowest bitrate and shortest queue; blurs before it stutters.</summary>
-    LowLatency
+    LowLatency,
+    DataSaver
 }
 
 /// <summary>How the encoder gives ground when it cannot hit the requested rate.</summary>
@@ -68,6 +69,7 @@ public static class MirrorQualityPolicy
         MirrorProfile.Balanced => "balanced",
         MirrorProfile.Sharpness => "sharpness",
         MirrorProfile.LowLatency => "low-latency",
+        MirrorProfile.DataSaver => "data-saver",
         _ => "auto"
     };
 
@@ -76,6 +78,7 @@ public static class MirrorQualityPolicy
         "balanced" => MirrorProfile.Balanced,
         "sharpness" => MirrorProfile.Sharpness,
         "low-latency" => MirrorProfile.LowLatency,
+        "data-saver" => MirrorProfile.DataSaver,
         _ => MirrorProfile.Auto
     };
 
@@ -90,6 +93,7 @@ public static class MirrorQualityPolicy
         MirrorProfile.Auto => 0.10,
         MirrorProfile.Balanced => 0.08,
         MirrorProfile.LowLatency => 0.06,
+        MirrorProfile.DataSaver => 0.055,
         _ => 0.10
     };
 
@@ -99,6 +103,7 @@ public static class MirrorQualityPolicy
         MirrorProfile.Auto => 16_000_000,
         MirrorProfile.Balanced => 10_000_000,
         MirrorProfile.LowLatency => 6_000_000,
+        MirrorProfile.DataSaver => 2_000_000,
         _ => 16_000_000
     };
 

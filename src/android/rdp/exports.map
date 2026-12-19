@@ -1,0 +1,7 @@
+{
+    global:
+        JNI_OnLoad;
+        JNI_OnUnload;
+        Java_dev_pairly_android_continuity_remote_WindowsSession_connect;
+    local: *;
+};

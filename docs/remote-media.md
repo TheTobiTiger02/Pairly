@@ -1,0 +1,57 @@
+# Pairly remote media preview
+
+Use matching Windows and Android builds. Start on home Wi-Fi and pair normally. Leave the existing app installed until you have a compatible signed update. The debug APK may use a different signing key.
+
+## What to enable
+
+In **Continue → Settings** on Windows, grant only the features you want for each phone. A new pairing starts with no grants.
+
+| Goal | Windows permissions and settings | Where to start |
+| --- | --- | --- |
+| Hear phone audio on PC | Stream audio in either direction | Select the phone and choose **Audio only**, or use the headphone button on the mirror. Approve capture on Android. |
+| Hear PC sound on phone | Stream audio in either direction | Android **Continue → Remote → Play the PC’s sound here** |
+| Watch an open window | Control PC input, apps and media + Stream and control PC windows | Android **Continue → Remote → Desktop and apps** |
+| Launch an installed app | Also allow sharing activities and opening apps | Search the launcher. If the app opens slowly or uses a separate process, select its running window. |
+| Use the primary display | Control PC input, apps and media + Show full desktop | Choose **Desktop**. Use **⋯** to switch views. |
+| Hear a streamed app | Audio permission + **Stream window audio** | Set **Also play streamed apps on PC speakers** before opening the stream. |
+| Use a compatible video library | Watch recordings and edit player highlights | Start the compatible Windows player. Its title appears in Android **Continue** when it answers. |
+| Sign in from a locked PC | Offer Windows sign-in, PC control and the desired view grants | Select **Desktop and apps** on home Wi-Fi or Tailscale. |
+| Wake the PC | Wake PC and use wake relays | Tap **Wake and Connect** when offline. |
+
+**Remote control is powerful.** A single-window view limits the picture sent to the phone. PC input and app-launch rights can affect other applications. Treat the phone as trusted for the whole Windows account. The PC must be awake and running Pairly. Secure desktop prompts, protected content and applications that block capture may be unavailable.
+
+## Sound, picture and controls
+
+- Android playback capture requires Android 10 or later and recording consent. Some apps block capture. A fresh Android approval can be required when switching from screen to audio. The standalone service creates an audio recorder without a video display or encoder.
+- Set **Play on both devices** in Android Remote before starting standalone PC audio or phone mirroring. The Windows sidebar volume adjusts incoming phone audio. Stop sharing before switching sound devices.
+- In the Android viewer, **⋯ → Streaming quality** selects Auto, Quality, Performance or Data Saver. Auto steps down on dropped frames or excess queue delay. Quality fixes the highest rate. Performance caps video at 6 Mbps and Data Saver at 3 Mbps. Windows phone-screen settings also have Data Saver, targeting 720p at 30 fps with a 2 Mbps video ceiling.
+- **⋯ → Customize shortcuts** saves up to 12 label and key pairs per PC and app. Use **Video preset** as a starting point. Supported keys are letters, digits, SPACE, ENTER, LEFT and RIGHT.
+
+## When away
+
+Use Tailscale on both devices and connect once while the PC advertises its Tailscale address. Pairly races saved addresses and checks the paired certificate. A saved Tailscale address can win even when no LAN route works. Wake-on-LAN needs firmware and NIC support. A sleeping PC cannot answer through its own VPN. Away from home, leave an authorized wake relay online at home and reachable.
+
+The optional **Pairly.Coordination** service discovers a directly reachable IPv4 address. It does not open ports, traverse arbitrary NAT, or relay media. No shared service URL ships with this preview. For a test deployment, run the ASP.NET service with a trusted HTTPS certificate and direct client connections. Set the Windows process environment variable `PAIRLY_COORDINATOR` to that HTTPS origin, restart Pairly and opt in per phone. The coordinator sees the public IP and a pairing-specific opaque lookup key. It keeps entries in memory for two minutes and refreshes every 40 seconds. Disable the grant while connected to clear the phone setting. Do not log request headers. Direct discovery still needs reachable Pairly transport and media endpoints. Prefer Tailscale on filtered networks.
+
+**Windows sign-in is experimental.** Use a Windows edition that supports hosting Remote Desktop with NLA enabled, a valid Remote Desktop certificate and the default listener. Pairly on Windows must already be running under the account you sign in to. The phone checks the certificate fingerprint supplied by the paired Windows host, then uses FreeRDP for Windows authentication. Use your Windows account password, not a local PIN. Signing in may disconnect the console. End the session from Remote. Never expose the Remote Desktop port to the internet. This flow has not been validated with a live Windows account or after a reboot.
+
+## Native player
+
+The PC owns the recordings, chat index, preview frames, bookmarks and progress. Pairly uses a same-user Windows named pipe and scoped HTTPS file tickets. It does not bundle personal recordings, chat or the Windows player. A supported player must be running. Give library access only to a phone you trust to read recordings, edit highlights, update playback and chat settings and request exports.
+
+- Pick a recording. **Bookmark** saves up to 20 seconds from the corrected phone playback time. A retry reuses that bookmark ID while the player remains open. **Highlights** supports search, gallery, favorites, rating, category, hidden items, editing and filtered playback.
+- Tap ±5 seconds to jump. Hold to scan at 4×. Use **Timeline** for previews, **Audio** for the recording’s correction and **Resume on PC** to transfer back.
+- Use **Chat** for replay, search, users, roles, time and phrase filters, badges and emotes. Long-press a message for context or a timestamp to add a sync point. Chat imports use a Twitch VOD or Windows file picker for the recording currently open on the PC. Relocating a file also uses the PC picker. Export writes CSV and VLC playlists under the player library’s Exports folder.
+- Native playback serves the original MP4 with HTTP ranges. It needs enough upload bandwidth for the source bitrate. For constrained links use the adaptive app or desktop stream. A timing correction cannot repair missing source audio.
+
+## Build and verification
+
+The Android native sign-in libraries target ARM64 and x86‑64. Rebuild with `bash src/android/rdp/build.sh` on x86‑64 Linux or WSL. The script downloads and verifies pinned FreeRDP, OpenSSL and Android NDK archives. Runtime license notices are packaged in Android assets. Use `dotnet build Pairly.sln -c Release` for the Windows components. Run the Android unit, lint and connected suites from `src/android` using an isolated emulator. Close a running Pairly host before running the unmodified host test harness because it owns fixed ports.
+
+### Physical validation still required
+
+1. Compare 20 mirror drags against a regular window on the same display. Record the worst and 95th-percentile delay. Aim for a difference within one refresh. Check mixed-DPI displays and fullscreen transitions.
+2. Switch between screen and audio ten times. Verify one audio stream, no video traffic in audio-only mode, denial recovery, mute restoration and behavior during calls and disconnects.
+3. Play a local recording, browser video and live app for ten minutes each on home Wi-Fi and mobile data. Measure stalls and the proportion of samples within 80 ms A/V sync. Throttle 12 → 3 → 1.5 → 12 Mbps and measure adaptation within five seconds and improvement within thirty.
+4. Test separate networks, blocked routes, coordinator outage, wake relay, lock, bad credentials, certificate rotation, cancellation, revocation, app switching and return to the console on a dedicated test account.
+5. Check every player control against the Windows quick start guide. Verify a phone bookmark and timing edit in Windows after reopening, then compare the exported playlists. Full feature parity remains unverified.

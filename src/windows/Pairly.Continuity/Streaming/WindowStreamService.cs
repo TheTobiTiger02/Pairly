@@ -99,7 +99,7 @@ public sealed class WindowStreamService : IDisposable
                 }
                 else
                 {
-                    muted[process] = volume.Value > 0 ? volume.Value : 1;
+                    muted[process] = volume.Value;
                 }
 
                 File.WriteAllText(MutedAppsPath, JsonSerializer.Serialize(muted));
@@ -123,7 +123,7 @@ public sealed class WindowStreamService : IDisposable
         {
             foreach (var (process, volume) in JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(MutedAppsPath)) ?? [])
             {
-                AppVolume.Set(process, volume);
+                if (AppVolume.Get(process) == 0) AppVolume.Set(process, volume);
             }
 
             File.Delete(MutedAppsPath);
@@ -134,6 +134,8 @@ public sealed class WindowStreamService : IDisposable
     }
 
     /// <summary>Send the window's sound along with its picture; read when each stream starts.</summary>
+    public bool PlayOnBoth { get; set; }
+    internal Func<string, bool>? AudioAllowed { get; set; }
     public bool StreamAudio { get; set; } = true;
 
     /// <summary>How much bandwidth streams may use; read when each stream starts.</summary>
@@ -198,6 +200,16 @@ public sealed class WindowStreamService : IDisposable
     /// </summary>
     public StreamOffer Start(string deviceId, IntPtr window, string title, string sessionId)
     {
+        if (window == IntPtr.Zero) throw new ArgumentException("Missing window", nameof(window));
+        return StartView(deviceId, window, title, sessionId);
+    }
+
+    // Only the separately authorized desktop request can select the monitor.
+    internal StreamOffer StartDesktop(string deviceId, string sessionId) =>
+        StartView(deviceId, IntPtr.Zero, "Desktop", sessionId);
+
+    private StreamOffer StartView(string deviceId, IntPtr window, string title, string sessionId)
+    {
         if (!_channels.IsOpen(deviceId))
         {
             throw new InvalidOperationException("The phone's media channel is not open.");
@@ -208,8 +220,8 @@ public sealed class WindowStreamService : IDisposable
             previous.Stop("replaced by a new stream", notify: false);
         }
 
-        DesktopWindows.EnsureRestored(window);
-        var (_, _, windowWidth, windowHeight) = DesktopWindows.Bounds(window);
+        if (window != IntPtr.Zero) DesktopWindows.EnsureRestored(window);
+        var (_, _, windowWidth, windowHeight) = ViewBounds(window);
         var landscape = windowWidth >= windowHeight;
         var (width, height) = _screens.TryGetValue(deviceId, out var screen)
             ? OutputSize(screen, landscape)
@@ -236,6 +248,10 @@ public sealed class WindowStreamService : IDisposable
 
         switch (control.Action)
         {
+            case "auto": session.SetQuality(StreamQuality.Auto); break;
+            case "quality": session.SetQuality(StreamQuality.High); break;
+            case "performance": session.SetQuality(StreamQuality.Performance); break;
+            case "dataSaver": session.SetQuality(StreamQuality.DataSaver); break;
             case StreamActions.Stop:
                 session.Stop("the phone closed the stream");
                 break;
@@ -249,6 +265,13 @@ public sealed class WindowStreamService : IDisposable
                 session.SetFit(false);
                 break;
         }
+    }
+
+    private static (int Left, int Top, int Width, int Height) ViewBounds(IntPtr window)
+    {
+        if (window != IntPtr.Zero) return DesktopWindows.Bounds(window);
+        var (_, left, top, width, height) = DesktopWindows.MonitorOf(IntPtr.Zero);
+        return (left, top, width, height);
     }
 
     internal void Stop(string deviceId)
@@ -384,8 +407,8 @@ public sealed class WindowStreamService : IDisposable
         private Timer? _idleRefresh;
         private Vortice.Direct3D11.ID3D11Texture2D? _lastNv12;
         private TimeSpan _lastFrame = TimeSpan.FromDays(-1);
-        private (int Left, int Top) _monitorOrigin;
-        private bool _monitorMode;
+        private bool Desktop => window == IntPtr.Zero;
+        private bool _mutedDesktop;
         private (int Width, int Height) _content = (width, height);
         private byte[]? _savedPlacement;
         private bool _keyframeSent;
@@ -397,15 +420,35 @@ public sealed class WindowStreamService : IDisposable
         private double? _restoreVolume;
         private static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(2);
         private int _stopped;
-        private readonly BitrateLadder _bitrate = new(owner.Quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
+        private BitrateLadder _bitrate = new(owner.Quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
 
         public string SessionId { get; } = sessionId;
 
+        public void SetQuality(StreamQuality quality)
+        {
+            lock (_gate)
+            {
+                if (_stopped != 0) return;
+                _bitrate = new(quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
+                _pipeline?.Encoder.SetBitrate(_bitrate.Bitrate);
+                Resize(_full);
+            }
+        }
+
         public void Start()
+        {
+            lock (_gate)
+            {
+                if (_stopped != 0) return;
+                StartLocked();
+            }
+        }
+
+        private void StartLocked()
         {
             try
             {
-                DesktopWindows.BringToFront(window);
+                if (!Desktop) DesktopWindows.BringToFront(window);
                 if (owner.FitToPhone)
                 {
                     SetFit(true, restart: false);
@@ -424,7 +467,7 @@ public sealed class WindowStreamService : IDisposable
                 _idleRefresh = new Timer(_ => RepeatLastFrame(), null, 100, 100);
                 owner._timeline.Mark(SessionId, "stream started");
                 owner.SessionChanged?.Invoke(deviceId, title, true);
-                if (owner.StreamAudio)
+                if (owner.StreamAudio && owner.AudioAllowed?.Invoke(deviceId) == true)
                 {
                     StartAudio();
                 }
@@ -440,6 +483,8 @@ public sealed class WindowStreamService : IDisposable
         {
             lock (_gate)
             {
+                if (_stopped != 0) return;
+                _lastNv12 = null;
                 _capture?.Dispose();
                 _pipeline = owner.GetPipeline(deviceId, _width, _height);
                 _pipeline.Sink = this;
@@ -447,19 +492,11 @@ public sealed class WindowStreamService : IDisposable
                 _keyframeSent = false;
                 _pipeline.Encoder.RequestKeyframe();
 
-                // Monitor capture shows menus and popups; it needs the window on screen and in front.
-                _monitorMode = DesktopWindows.IsOnScreen(window);
-                if (_monitorMode)
-                {
-                    var (monitor, left, top, _, _) = DesktopWindows.MonitorOf(window);
-                    _monitorOrigin = (left, top);
-                    _capture = WindowCapture.ForMonitor(owner.SharedGpu(), monitor);
-                }
-                else
-                {
-                    _capture = new WindowCapture(owner.SharedGpu(), window);
-                    _capture.Closed += () => Stop("the window was closed");
-                }
+                // A monitor crop can expose another app that covers the selected window.
+                _capture = Desktop
+                    ? WindowCapture.ForMonitor(owner.SharedGpu(), DesktopWindows.MonitorOf(IntPtr.Zero).Monitor)
+                    : new WindowCapture(owner.SharedGpu(), window);
+                _capture.Closed += () => Stop("the capture target was closed");
 
                 _capture.FrameArrived += OnFrame;
                 _capture.FrameFailed += ex => owner._diagnostics.Record(DiagnosticsCategory.Stream, "frame.failed", ex.Message, deviceId, DiagnosticsSeverity.Warning);
@@ -471,7 +508,7 @@ public sealed class WindowStreamService : IDisposable
         {
             try
             {
-                _audio = AudioLoopback.ForWindow(window);
+                _audio = Desktop ? AudioLoopback.AllExcept(Environment.ProcessId) : AudioLoopback.ForWindow(window);
 
                 // Opus away from home, when the phone plays it: a tenth of the PCM's bitrate for the
                 // same sound. On the home Wi-Fi, PCM costs the phone less (see OpusAudio).
@@ -494,7 +531,12 @@ public sealed class WindowStreamService : IDisposable
 
                 // The sound continues on the phone only. The capture takes the app's audio before
                 // the mixer's volume, so turning the app down here doesn't quiet the phone.
-                if (DesktopWindows.Describe(window)?.ProcessName is { } process)
+                if (Desktop && !owner.PlayOnBoth && AppVolume.Muted() == false)
+                {
+                    _mutedDesktop = true;
+                    AppVolume.SetMuted(true);
+                }
+                else if (!Desktop && !owner.PlayOnBoth && DesktopWindows.Describe(window)?.ProcessName is { } process && AppVolume.Get(process) is > 0)
                 {
                     _mutedProcess = process;
                     _restoreVolume = AppVolume.Get(process);
@@ -581,6 +623,7 @@ public sealed class WindowStreamService : IDisposable
         /// <summary>Resizes the window to the phone's shape (remembering where it was), or puts it back.</summary>
         public void SetFit(bool fit, bool restart = true)
         {
+            if (Desktop) return;
             if (fit && _savedPlacement is null && !DesktopWindows.IsFullscreen(window))
             {
                 _savedPlacement = DesktopWindows.SavePlacement(window);
@@ -616,19 +659,8 @@ public sealed class WindowStreamService : IDisposable
             _lastFrame = now;
             try
             {
-                Vortice.Direct3D11.ID3D11Texture2D nv12;
-                if (_monitorMode)
-                {
-                    var (left, top, w, h) = DesktopWindows.Bounds(window);
-                    _content = (w, h);
-                    nv12 = pipeline.Converter.Convert(texture, sourceWidth, sourceHeight, (left - _monitorOrigin.Left, top - _monitorOrigin.Top, w, h));
-                }
-                else
-                {
-                    _content = (sourceWidth, sourceHeight);
-                    nv12 = pipeline.Converter.Convert(texture, sourceWidth, sourceHeight);
-                }
-
+                _content = (sourceWidth, sourceHeight);
+                var nv12 = pipeline.Converter.Convert(texture, sourceWidth, sourceHeight);
                 _lastNv12 = nv12;
 
                 // Hidden on the phone: keep the latest picture for its return, but encode and send
@@ -709,7 +741,14 @@ public sealed class WindowStreamService : IDisposable
                 return;
             }
 
-            var bounds = DesktopWindows.Bounds(window);
+            if (!Desktop && message is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage)
+                && !DesktopWindows.IsForeground(window))
+            {
+                if (message is TouchMessage { Action: TouchAction.Down } or MouseButtonMessage { Action: KeyAction.Down })
+                    DesktopWindows.BringToFront(window);
+                if (!DesktopWindows.IsForeground(window)) return;
+            }
+            var bounds = ViewBounds(window);
             (int X, int Y) ToScreen(int x, int y, int frameWidth, int frameHeight) =>
                 FrameToScreen(x, y, frameWidth <= 0 ? _width : frameWidth, frameHeight <= 0 ? _height : frameHeight, _content, bounds);
 
@@ -717,7 +756,7 @@ public sealed class WindowStreamService : IDisposable
             {
                 case TouchMessage touch:
                 {
-                    if (touch.Action == TouchAction.Down && !_touch.IsTouching)
+                    if (!Desktop && touch.Action == TouchAction.Down && !_touch.IsTouching)
                     {
                         DesktopWindows.BringToFront(window);
                     }
@@ -746,7 +785,7 @@ public sealed class WindowStreamService : IDisposable
                 }
 
                 case MouseButtonMessage button:
-                    if (button.Action == KeyAction.Down)
+                    if (!Desktop && button.Action == KeyAction.Down)
                     {
                         DesktopWindows.BringToFront(window);
                     }
@@ -834,10 +873,11 @@ public sealed class WindowStreamService : IDisposable
                 _capture?.Dispose();
                 _audio?.Dispose();
                 _opus?.Dispose();
+                if (_mutedDesktop && AppVolume.Muted() == true) AppVolume.SetMuted(false);
                 if (_mutedProcess is { } muted)
                 {
                     // Back on the PC: its sound comes back at the level it had.
-                    AppVolume.Set(muted, _restoreVolume is > 0 ? _restoreVolume.Value : 1);
+                    if (_restoreVolume is { } volume && AppVolume.Get(muted) == 0) AppVolume.Set(muted, volume);
                     owner.RememberMuted(muted, null);
                     _mutedProcess = null;
                 }
@@ -854,7 +894,7 @@ public sealed class WindowStreamService : IDisposable
                 DesktopWindows.RestorePlacement(window, saved);
             }
 
-            if (bringToFront)
+            if (!Desktop && bringToFront)
             {
                 DesktopWindows.BringToFront(window);
             }

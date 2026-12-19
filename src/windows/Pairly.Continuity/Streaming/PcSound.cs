@@ -47,7 +47,7 @@ public sealed class PcSound : IDisposable
     public string? DeviceId { get; private set; }
 
     /// <summary>Sends the PC's sound to <paramref name="deviceId"/>; false when it can't (a window is streamed there, or capture failed).</summary>
-    public bool Start(string deviceId)
+    public bool Start(string deviceId, bool both = false)
     {
         lock (_gate)
         {
@@ -89,8 +89,12 @@ public sealed class PcSound : IDisposable
             }
 
             DeviceId = deviceId;
-            _mutedBefore = AppVolume.Muted();
-            AppVolume.SetMuted(true);
+            _mutedBefore = null;
+            if (!both && AppVolume.Muted() == false)
+            {
+                _mutedBefore = false;
+                AppVolume.SetMuted(true);
+            }
             _diagnostics.Record(DiagnosticsCategory.Media, "pc.sound.on", _opus is null ? "pcm" : "opus", deviceId);
             return true;
         }
@@ -119,7 +123,7 @@ public sealed class PcSound : IDisposable
         _opus?.Dispose();
         _capture = null;
         _opus = null;
-        AppVolume.SetMuted(_mutedBefore ?? false);
+        if (_mutedBefore == false && AppVolume.Muted() == true) AppVolume.SetMuted(false);
         _diagnostics.Record(DiagnosticsCategory.Media, "pc.sound.off", deviceId: DeviceId);
         DeviceId = null;
     }

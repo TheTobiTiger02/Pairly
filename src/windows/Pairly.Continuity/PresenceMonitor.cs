@@ -57,7 +57,7 @@ public sealed class PresenceMonitor : IDisposable
     }
 
     /// <summary>The input desktop cannot be switched to while the lock screen owns it.</summary>
-    private static bool IsLocked()
+    internal static bool IsLocked()
     {
         var desktop = OpenInputDesktop(0, false, 0x0100 /* DESKTOP_SWITCHDESKTOP */);
         if (desktop == IntPtr.Zero)

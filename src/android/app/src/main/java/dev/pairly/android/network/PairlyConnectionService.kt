@@ -1863,8 +1863,13 @@ class PairlyConnectionService : Service() {
                 ?.takeIf { it.securePort != null && it.certificateFingerprint.isNotBlank() }
                 ?.let { found.complete(it) }
         }
-        val race = serviceScope.launch {
-            val result = MultiPathConnector.race(endpointStore.ordered(hostId), fingerprint) {
+        fun probe(remote: Boolean) = serviceScope.launch(Dispatchers.IO) {
+            val candidates = if (remote) {
+                delay(500)
+                if (found.isCompleted || hostId != settings.hostId) return@launch
+                listOfNotNull(InternetDiscovery.lookup(this@PairlyConnectionService, hostId, settings.trustKey))
+            } else endpointStore.ordered(hostId)
+            val result = MultiPathConnector.race(candidates, fingerprint) {
                 endpointStore.recordFailure(it.host, it.port)
             } ?: return@launch
             LinkDiagnostics.record(
@@ -1884,13 +1889,16 @@ class PairlyConnectionService : Service() {
                 )
             )
         }
+        val race = probe(false)
+        val internet = probe(true)
         serviceScope.launch {
-            joinAll(discovery, race)
+            joinAll(discovery, race, internet)
             found.complete(null)
         }
         return found.await().also {
             discovery.cancel()
             race.cancel()
+            internet.cancel()
         }
     }
 

@@ -13,7 +13,7 @@ using Pairly.Server;
 namespace Pairly.Continuity;
 
 [Flags]
-public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256 }
+public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256, Desktop = 512, Library = 1024, Discovery = 2048, SignIn = 4096 }
 
 public sealed class ContinuityOptions
 {
@@ -29,6 +29,7 @@ public sealed class ContinuityOptions
     public string? DefaultPhone { get; set; }
     public string[] Folders { get; set; } = [];
     public StreamQuality Quality { get; set; }
+    public bool PlayOnBoth { get; set; }
     public bool StreamAudio { get; set; }
 }
 
@@ -43,6 +44,9 @@ internal sealed class LookupHandler(ContinuityHost host) : HttpClientHandler
 public sealed class ContinuityHost : IDisposable
 {
     private readonly ContinuityLink _link;
+    private readonly InternetDiscovery _discovery;
+    public Uri? Coordinator => _discovery.Endpoint;
+    private readonly PlayerLibrary _library = new();
     private readonly ConcurrentDictionary<string, long> _online = new();
     private readonly ConcurrentDictionary<string, bool> _participation = new();
     private readonly ConcurrentDictionary<(string Device, string Token), DateTime> _mediaLeases = new();
@@ -77,11 +81,13 @@ public sealed class ContinuityHost : IDisposable
         Timeline = new(Diagnostics);
         MediaChannels = new(link.Tickets, Diagnostics);
         WindowStreams = new(MediaChannels, Diagnostics, Timeline) { MutedAppsPath = Path.Combine(StorageDirectory, "muted-apps.json") };
+        WindowStreams.AudioAllowed = id => Allows(id, Access.Audio);
         WindowStreams.RestoreMutedApps();
         Sound = new(MediaChannels, WindowStreams, Diagnostics);
         DeviceSounds = new(this);
         Remote = new(this);
         Apply();
+        _discovery = new(this);
         link.Disconnected = Disconnect;
         link.Receive = Receive;
         link.Stream = (socket, token) => socket.IsEncrypted && _online.TryGetValue(socket.DeviceId, out var gen)
@@ -94,6 +100,7 @@ public sealed class ContinuityHost : IDisposable
     {
         Shared.Roots = Options.Folders;
         WindowStreams.Quality = Options.Quality;
+        WindowStreams.PlayOnBoth = Options.PlayOnBoth;
         WindowStreams.StreamAudio = Options.StreamAudio;
     }
 
@@ -132,6 +139,7 @@ public sealed class ContinuityHost : IDisposable
         _participation.TryRemove(id, out _);
         foreach (var key in _mediaLeases.Keys.Where(key => key.Device == id)) _mediaLeases.TryRemove(key, out _);
         WindowStreams.Stop(id);
+        _library.Revoke(id);
         Sound.Stop(id);
         MediaChannels.Disconnect(id);
         Batteries.Clear(id);
@@ -142,7 +150,7 @@ public sealed class ContinuityHost : IDisposable
     private void Connect(string id, long gen)
     {
         _online[id] = gen;
-        _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new { grants = (int)Granted(id) }));
+        _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new { grants = (int)Granted(id), coordinator = Allows(id, Access.Discovery) ? Coordinator?.AbsoluteUri : null }));
         if (Sharing(id)) DeviceConnectionChanged?.Invoke(id, true);
         if (Allows(id, Access.Wake)) PublishWake();
     }
@@ -159,6 +167,8 @@ public sealed class ContinuityHost : IDisposable
 
     private string? Resolve(string token)
     {
+        if (token.StartsWith("player-", StringComparison.Ordinal))
+            return _library.Resolve(token, id => IsConnected(id) && Allows(id, Access.Library));
         if (_downloads.TryGetValue(token, out var item))
             return item.Until > DateTime.UtcNow && IsConnected(item.Device) && Allows(item.Device, Access.Folders)
                 ? Shared.ResolveFile(item.Path) : null;
@@ -203,8 +213,18 @@ public sealed class ContinuityHost : IDisposable
             case MessageTypes.MediaChannel:
                 if (CanUseMedia(id)) await SendAsync(id, msg.Type, MediaChannels.Issue(id, gen.ToString()));
                 return;
+            case "player.request":
+                if (!Allows(id, Access.Library) || !Guid.TryParseExact(msg.Id, "N", out _)) return;
+                var reply = await _library.QueryAsync(id, msg.Payload, () => _online.TryGetValue(id, out var active)
+                    && active == gen && Allows(id, Access.Library));
+                if (_online.TryGetValue(id, out var same) && same == gen)
+                    await SendAsync(id, "player.reply", new { request = msg.Id, reply });
+                return;
+            case "pc.view":
+                if (!Allows(id, Access.Remote)) return;
+                break;
             case MessageTypes.StreamControl:
-                if (Sharing(id) && Allows(id, Access.Stream)) WindowStreams.Control(id, msg.ReadRequired<StreamControlPayload>());
+                if ((Sharing(id) && Allows(id, Access.Stream)) || Allows(id, Access.Remote)) WindowStreams.Control(id, msg.ReadRequired<StreamControlPayload>());
                 return;
             case MessageTypes.FolderList:
                 if (Allows(id, Access.Folders)) { var list = msg.ReadRequired<FolderListPayload>(); await SendAsync(id, MessageTypes.FolderListing, Shared.List(list.RequestId, list.Path)); }
@@ -247,6 +267,9 @@ public sealed class ContinuityHost : IDisposable
         {
             MessageTypes.Timeline => Sharing(id) && Allows(id, Access.History),
             MessageTypes.MediaChannel => CanUseMedia(id),
+            MessageTypes.DeviceSound => Allows(id, Access.Audio),
+            "player.reply" => Allows(id, Access.Library),
+            "pc.views" => Allows(id, Access.Remote),
             MessageTypes.PcState => CanUseMedia(id) || Allows(id, Access.Power),
             MessageTypes.HostEndpoints => Allows(id, Access.Wake),
             MessageTypes.FileOffer or MessageTypes.FolderListing => Allows(id, Access.Folders),
@@ -266,6 +289,7 @@ public sealed class ContinuityHost : IDisposable
         _link.Disconnected = null;
         _link.Browser = null;
         _link.ResolveFile = null;
+        _discovery.Dispose();
         Sound.Dispose();
         DeviceSounds.Dispose();
         WindowStreams.Dispose();

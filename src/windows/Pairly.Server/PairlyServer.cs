@@ -367,9 +367,22 @@ public sealed class PairlyServer
                 await handle(ctx);
             else ctx.Response.StatusCode = 403;
         });
-        app.MapGet("/continuity/files/{token}", (string token, HttpContext ctx) =>
-            ctx.Request.IsHttps && continuity.ResolveFile?.Invoke(token) is { } path
-                ? Results.File(path, enableRangeProcessing: true) : Results.NotFound());
+        app.MapGet("/continuity/files/{token}", async (string token, HttpContext ctx) =>
+        {
+            if (!ctx.Request.IsHttps || continuity.ResolveFile?.Invoke(token) is not { } path)
+            {
+                ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+            // One range may cover hours of playback. End it promptly on revocation.
+            using var guard = token.StartsWith("player-", StringComparison.Ordinal)
+                ? new Timer(_ =>
+                {
+                    if (continuity.ResolveFile?.Invoke(token) != path) ctx.Abort();
+                }, null, 1000, 1000) : null;
+            try { await Results.File(path, enableRangeProcessing: true).ExecuteAsync(ctx); }
+            finally { if (guard != null) await guard.DisposeAsync(); }
+        });
 
         app.MapGet("/", (HostIdentity identity) => Results.Ok(new
         {

@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import java.util.concurrent.ArrayBlockingQueue
 
 /**
  * Plays the PC's audio records (48 kHz 16-bit stereo PCM, or Opus away from home): a streamed
@@ -14,7 +15,34 @@ class AudioPlayer {
     private var track: AudioTrack? = null
     @Volatile private var opus: OpusDecoder? = null
 
+    // Bound latency without making video and input wait for the Android audio device.
+    private val pending = ArrayBlockingQueue<Pair<StreamProtocol.RecordHeader, ByteArray>>(8)
+    private val worker = Thread({
+        try {
+            while (!released) {
+                val (header, bytes) = pending.take()
+                decode(header, bytes)
+            }
+        } catch (_: InterruptedException) {
+            // Viewer closed.
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Audio output unavailable", e)
+        } finally {
+            runCatching { track?.release() }
+            opus?.close()
+        }
+    }, "Pairly audio playback").apply { start() }
+
     fun play(header: StreamProtocol.RecordHeader, payload: ByteArray) {
+        if (released) return
+        val packet = header to payload
+        if (!pending.offer(packet)) {
+            pending.poll()
+            pending.offer(packet)
+        }
+    }
+
+    private fun decode(header: StreamProtocol.RecordHeader, payload: ByteArray) {
         if (released) return
         if (!header.isOpus) return write(payload, payload.size)
         val decoder = opus ?: runCatching { OpusDecoder() }.getOrNull()?.also { opus = it } ?: return
@@ -22,7 +50,6 @@ class AudioPlayer {
             .onFailure { Log.w(TAG, "Opus decode failed: ${it.message}") }
     }
 
-    @Synchronized
     private fun write(pcm: ByteArray, size: Int) {
         if (released) return
         val track = track ?: AudioTrack.Builder()
@@ -35,17 +62,19 @@ class AudioPlayer {
                 it.play()
                 track = it
             }
-        // Never block the channel's reader: if the track is full, this bit of sound is late anyway.
-        track.write(pcm, 0, size, AudioTrack.WRITE_NON_BLOCKING)
+        var offset = 0
+        while (!released && offset < size) {
+            val written = track.write(pcm, offset, size - offset, AudioTrack.WRITE_BLOCKING)
+            if (written <= 0) return
+            offset += written
+        }
     }
 
     @Synchronized
     fun release() {
         released = true
-        runCatching { track?.release() }
-        track = null
-        opus?.close()
-        opus = null
+        pending.clear()
+        worker.interrupt()
     }
 
     private companion object {

@@ -390,6 +390,7 @@ public partial class MainWindow : Window
         }
 
         // Chosen while a refresh is under way: that refresh must not put the old phone back.
+        UpdatePhoneAudio();
         _userPickedDeviceId = (DevicesList.SelectedItem as DeviceViewModel)?.DeviceId;
         _storageDeviceId = null;
         DevicePickerToggle.IsChecked = false;
@@ -860,6 +861,10 @@ public partial class MainWindow : Window
                 break;
             case "balanced":
                 SelectComboItemByTag(MirrorResolutionCombo, "1080x1920");
+                SelectComboItemByTag(MirrorFpsCombo, "30");
+                break;
+            case "data-saver":
+                SelectComboItemByTag(MirrorResolutionCombo, "1280x720");
                 SelectComboItemByTag(MirrorFpsCombo, "30");
                 break;
             case "sharpness":
@@ -2006,6 +2011,7 @@ public partial class MainWindow : Window
             _preferences.MirrorHideNavigationButtons = hidden;
             _preferences.Save();
         };
+        mirrorWindow.AudioOnlyRequested += () => RequestPhoneAudio(deviceId, true);
         mirrorWindow.NavigationRequested += key => _ = SendMirrorNavigationAsync(deviceId, key);
         mirrorWindow.LeaseRenewalDue += sessionId => _ = RenewMirrorLeaseAsync(deviceId, sessionId);
         mirrorWindow.FilesDropped += files => _ = SendFilesAsync(deviceId, deviceName, files);

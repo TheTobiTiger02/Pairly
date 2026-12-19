@@ -26,6 +26,7 @@ import java.nio.ByteBuffer
  */
 @RequiresApi(Build.VERSION_CODES.Q)
 class PlaybackAudioStreamer(
+    private val context: Context,
     private val projection: MediaProjection,
     private val socket: StreamSocketClient
 ) {
@@ -58,6 +59,7 @@ class PlaybackAudioStreamer(
             val chunk = ByteArray(CHUNK_BYTES)
             try {
                 record.startRecording()
+                if (running) dev.pairly.android.continuity.mirror.PlaybackRoute.active(context, this, true)
                 while (running) {
                     var filled = 0
                     while (filled < CHUNK_BYTES && running) {
@@ -71,6 +73,7 @@ class PlaybackAudioStreamer(
             } catch (e: Exception) {
                 if (running) Log.w(TAG, "Phone audio stream ended.", e)
             } finally {
+                dev.pairly.android.continuity.mirror.PlaybackRoute.active(context, this, false)
                 runCatching { record.stop() }
                 record.release()
                 runCatching { socket.close() }
@@ -83,6 +86,7 @@ class PlaybackAudioStreamer(
 
     fun stop() {
         running = false
+        dev.pairly.android.continuity.mirror.PlaybackRoute.active(context, this, false)
         // Closing the socket unblocks a write stuck on a slow network.
         Thread({ runCatching { socket.close() } }, "mirror-audio-close").start()
     }

@@ -42,6 +42,8 @@
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="AudioOnlyButton" Style="{StaticResource BarButton}" Content="&#xE7F6;"
+                        ToolTip="{l:Loc keep_audio_only}" AutomationProperties.Name="{l:Loc keep_audio_only}" />
                 <ToggleButton x:Name="InfoToggle" Style="{StaticResource BarToggle}" Content="&#xE946;"
                               ToolTip="{l:Loc stream_details}" AutomationProperties.Name="{l:Loc stream_details}" />
                 <ToggleButton x:Name="NavToggle" Style="{StaticResource BarToggle}" Content="&#xE8A0;"

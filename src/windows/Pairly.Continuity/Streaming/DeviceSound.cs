@@ -17,6 +17,13 @@ public sealed class DeviceSound : IDisposable
     private readonly ContinuityHost _host;
     private readonly ConcurrentDictionary<string, Player> _players = new(StringComparer.Ordinal);
 
+    public event Action<string, bool>? Changed;
+
+    public void SetVolume(string deviceId, float volume)
+    {
+        if (_players.TryGetValue(deviceId, out var player)) player.SetVolume(volume);
+    }
+
     internal DeviceSound(ContinuityHost host)
     {
         _host = host;
@@ -40,7 +47,7 @@ public sealed class DeviceSound : IDisposable
         {
             if (sound.On)
             {
-                _players.GetOrAdd(deviceId, _ => new Player());
+                if (_players.TryAdd(deviceId, new Player())) Changed?.Invoke(deviceId, true);
                 _host.Diagnostics.Record(DiagnosticsCategory.Media, "device.sound.on", deviceId: deviceId);
             }
             else
@@ -75,6 +82,7 @@ public sealed class DeviceSound : IDisposable
         if (_players.TryRemove(deviceId, out var player))
         {
             player.Dispose();
+            Changed?.Invoke(deviceId, false);
             _host.Diagnostics.Record(DiagnosticsCategory.Media, "device.sound.off", deviceId: deviceId);
         }
     }
@@ -93,6 +101,16 @@ public sealed class DeviceSound : IDisposable
         private AudioStreamPlayer? _speakers;
         private OpusAudioDecoder? _opus;
         private bool _disposed;
+        private float _volume = 1;
+
+        public void SetVolume(float volume)
+        {
+            lock (_gate)
+            {
+                _volume = Math.Clamp(volume, 0, 1);
+                _speakers?.SetVolume(_volume);
+            }
+        }
 
         public void Play(StreamRecordHeader header, byte[] payload)
         {
@@ -105,7 +123,12 @@ public sealed class DeviceSound : IDisposable
 
                 // A device that knows this PC plays Opus sends that away from home; otherwise PCM.
                 var pcm = header.Flags.HasFlag(StreamRecordFlags.Opus) ? (_opus ??= new OpusAudioDecoder()).Decode(payload) : payload;
-                (_speakers ??= new AudioStreamPlayer()).Submit(pcm);
+                if (_speakers == null)
+                {
+                    _speakers = new AudioStreamPlayer();
+                    _speakers.SetVolume(_volume);
+                }
+                _speakers.Submit(pcm);
             }
         }
 

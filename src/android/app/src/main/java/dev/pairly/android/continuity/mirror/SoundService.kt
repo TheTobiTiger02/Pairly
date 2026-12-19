@@ -44,7 +44,9 @@ class SoundService : Service() {
     }
 
     private fun start(intent: Intent) {
-        if (android.os.Build.VERSION.SDK_INT < 29 || dev.pairly.android.continuity.ContinuitySession.grants and Access.AUDIO == 0) return stopSelf()
+        if (intent.getStringExtra("host") != Link.hostId ||
+            !dev.pairly.android.continuity.stream.MediaChannel.isOpen ||
+            android.os.Build.VERSION.SDK_INT < 29 || dev.pairly.android.continuity.ContinuitySession.grants and Access.AUDIO == 0) return stopSelf()
         ensureChannel()
         startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         stopCapture()
@@ -120,7 +122,7 @@ class SoundService : Service() {
         /** Asks for Android's consent, then starts. */
         fun start(context: Context) {
             dev.pairly.android.continuity.handoff.Launcher.start(context,
-                Intent(context, SoundConsentActivity::class.java), "Play this device's sound on your PC")
+                Intent(context, SoundConsentActivity::class.java).putExtra("host", Link.hostId), "Play this device's sound on your PC")
         }
 
         fun stop(context: Context) {
