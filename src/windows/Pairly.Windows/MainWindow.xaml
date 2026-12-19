@@ -387,13 +387,24 @@
                     </StackPanel>
                 </RadioButton>
             </StackPanel>
-            <Button x:Name="NavMirrorButton" Grid.Row="3" Style="{StaticResource MainActionButton}" Height="34" Margin="0,0,0,6" Click="StartMirror_Click"
+            <StackPanel Grid.Row="3">
+            <Button x:Name="NavMirrorButton" Style="{StaticResource MainActionButton}" Height="34" Margin="0,0,0,6" Click="StartMirror_Click"
                     ToolTip="{l:Loc open_your_phone_s_screen_in_a_window}" AutomationProperties.Name="{l:Loc open_phone_screen}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xEE64;" Style="{StaticResource IconGlyph}" FontSize="14" Foreground="{DynamicResource AccentTextBrush}" />
                     <TextBlock Text="{l:Loc open_phone_screen}" Style="{StaticResource NavLabel}" Margin="8,0,0,0" FontWeight="SemiBold" />
                 </StackPanel>
             </Button>
+            <Button x:Name="NavAudioButton" Style="{StaticResource SubtleButton}" Height="34" Margin="0,0,0,6" Click="PhoneAudio_Click"
+                    ToolTip="{l:Loc audio_only}" AutomationProperties.Name="{l:Loc audio_only}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE7F6;" Style="{StaticResource IconGlyph}" FontSize="14" />
+                    <TextBlock x:Name="PhoneAudioLabel" Text="{l:Loc audio_only}" Style="{StaticResource NavLabel}" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Slider x:Name="PhoneAudioVolume" Visibility="Collapsed" Margin="8,0,8,6" Minimum="0" Maximum="1" Value="1"
+                    AutomationProperties.Name="{l:Loc audio_only}" ValueChanged="PhoneAudioVolume_Changed" />
+            </StackPanel>
             <StackPanel x:Name="NavFooterPanel" Grid.Row="4">
                 <RadioButton x:Name="NavHelp" GroupName="MainNavigation" Tag="7" Style="{StaticResource NavPaneButton}"
                              Checked="Navigate_Click" AutomationProperties.Name="{l:Loc help}" ToolTip="{l:Loc help}">
@@ -1284,6 +1295,7 @@
                                                     <ComboBoxItem Content="{l:Loc balanced}" Tag="balanced" />
                                                     <ComboBoxItem Content="{l:Loc sharpness}" Tag="sharpness" />
                                                     <ComboBoxItem Content="{l:Loc low_latency}" Tag="low-latency" />
+                                                    <ComboBoxItem Content="{l:Loc data_saver}" Tag="data-saver" />
                                                 </ComboBox>
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="{l:Loc performance}" Style="{StaticResource SettingsCardTitle}" />

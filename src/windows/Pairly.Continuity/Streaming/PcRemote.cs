@@ -107,7 +107,7 @@ public sealed class PcRemote
             case PcControlActions.Sound:
                 if (control.Value is > 0)
                 {
-                    _host.Sound.Start(deviceId);
+                    _host.Sound.Start(deviceId, control.Text == "both");
                 }
                 else
                 {

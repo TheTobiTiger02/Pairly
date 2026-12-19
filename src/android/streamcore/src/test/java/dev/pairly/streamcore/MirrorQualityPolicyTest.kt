@@ -16,6 +16,7 @@ class MirrorQualityPolicyTest {
             MirrorProfile.AUTO to Triple(9_953_280, DegradationPreference.MAINTAIN_FRAMERATE, 864),
             MirrorProfile.BALANCED to Triple(7_962_624, DegradationPreference.MAINTAIN_FRAMERATE, 864),
             MirrorProfile.SHARPNESS to Triple(13_934_592, DegradationPreference.MAINTAIN_RESOLUTION, 864),
+            MirrorProfile.DATA_SAVER to Triple(2_000_000, DegradationPreference.MAINTAIN_FRAMERATE, 864),
             MirrorProfile.LOW_LATENCY to Triple(5_971_968, DegradationPreference.MAINTAIN_FRAMERATE, 864)
         )
 

@@ -1,6 +1,7 @@
 package dev.pairly.android.continuity.remote
 
 import dev.pairly.android.continuity.Access
+import dev.pairly.android.continuity.mirror.PlaybackRoute
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -86,6 +87,11 @@ import kotlin.math.roundToInt
  * touchpad sit side by side.
  */
 class RemoteActivity : ComponentActivity() {
+    override fun onDestroy() {
+        if (isFinishing) WindowsSession.disconnect()
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -104,6 +110,7 @@ private fun RemoteScreen(onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
             Text("Remote", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            if (WindowsSession.active) TextButton(onClick = { WindowsSession.disconnect() }) { Text("End Windows session") }
             if (!status.isReady) Text("Not connected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         Spacer(Modifier.height(Tokens.Space3))
@@ -142,6 +149,12 @@ private fun Controls() {
     Card(shape = RoundedCornerShape(Tokens.CardRadius), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.padding(Tokens.Space4)) {
             if (grants and Access.REMOTE != 0) {
+                val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+                if (activity != null && grants and (Access.STREAM or Access.DESKTOP) != 0) {
+                    OutlinedButton(onClick = { RemoteViews.choose(activity) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (java.util.Locale.getDefault().language == "de") "Desktop und Apps" else "Desktop and apps")
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val muted = state?.muted == true
                     IconButton(onClick = { PcControl.send(PcControlActions.MUTE, if (muted) 0.0 else 1.0) }) {
@@ -173,17 +186,26 @@ private fun Controls() {
                 }
             }
             if (grants and Access.AUDIO != 0) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                var both by remember { mutableStateOf(PlaybackRoute.both(context)) }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (java.util.Locale.getDefault().language == "de") "Auf beiden Geräten abspielen" else "Play on both devices",
+                        modifier = Modifier.weight(1f))
+                    Switch(checked = both, enabled = state?.soundHere != true, onCheckedChange = {
+                        both = it
+                        PlaybackRoute.setBoth(context, it)
+                    })
+                }
                 // For headphones: the PC goes quiet and its sound plays here, also with the screen off.
                 val soundHere = state?.soundHere == true
                 Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable { PcSound.set(!soundHere) }.padding(top = Tokens.Space2)) {
+                    modifier = Modifier.fillMaxWidth().clickable { PcSound.set(!soundHere, both) }.padding(top = Tokens.Space2)) {
                     Icon(Icons.Rounded.Headphones, contentDescription = null)
                     Spacer(Modifier.width(Tokens.Space3))
                     Text("Play the PC's sound here", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Switch(checked = soundHere, onCheckedChange = { PcSound.set(it) })
+                    Switch(checked = soundHere, onCheckedChange = { PcSound.set(it, both) })
                 }
                 // The other way round: what this device plays, on the PC's speakers.
-                val context = androidx.compose.ui.platform.LocalContext.current
                 val sending by dev.pairly.android.continuity.mirror.SoundService.active.collectAsStateWithLifecycle()
                 val permission = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { allowed ->
                     if (allowed) dev.pairly.android.continuity.mirror.SoundService.start(context)

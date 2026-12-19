@@ -251,6 +251,8 @@
   <data name="is_paired_but_offline" xml:space="preserve"><value>{0} is paired but offline.</value></data>
   <data name="just_now" xml:space="preserve"><value>Just now</value></data>
   <data name="keep_both_on_the_same_wi_fi_network_not_a_gu" xml:space="preserve"><value>Keep both on the same Wi-Fi network, not a guest network. When Windows asks, allow Pairly through the firewall on private networks. If Windows treats your network as Public, switch it to Private under Settings &gt; Network &amp; internet.</value></data>
+  <data name="audio_only" xml:space="preserve"><value>Audio only</value></data>
+  <data name="keep_audio_only" xml:space="preserve"><value>Keep audio only</value></data>
   <data name="keep_on_top" xml:space="preserve"><value>Keep on top</value></data>
   <data name="keep_running_in_the_notification_area" xml:space="preserve"><value>Keep running in the notification area</value></data>
   <data name="keep_your_phone_and_this_pc_on_the_same_wi_f" xml:space="preserve"><value>• Keep your phone and this PC on the same Wi-Fi network.
@@ -676,4 +678,5 @@
   <data name="save_error" xml:space="preserve"><value>Save error</value></data>
   <data name="files_phone_offline" xml:space="preserve"><value>Your phone is not connected. Its files show up here when it is back.</value></data>
   <data name="continue_title" xml:space="preserve"><value>Continue</value></data>
+  <data name="data_saver" xml:space="preserve"><value>Data Saver</value></data>
 </root>

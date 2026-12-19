@@ -251,6 +251,8 @@
   <data name="is_paired_but_offline" xml:space="preserve"><value>{0} ist gekoppelt, aber offline.</value></data>
   <data name="just_now" xml:space="preserve"><value>Gerade eben</value></data>
   <data name="keep_both_on_the_same_wi_fi_network_not_a_gu" xml:space="preserve"><value>Beide müssen im selben WLAN sein, nicht in einem Gastnetz. Wenn Windows fragt, erlaube Pairly in der Firewall für private Netzwerke. Wenn Windows dein Netzwerk als öffentlich einstuft, stelle es unter Einstellungen &gt; Netzwerk und Internet auf privat.</value></data>
+  <data name="audio_only" xml:space="preserve"><value>Nur Audio</value></data>
+  <data name="keep_audio_only" xml:space="preserve"><value>Nur Audio weitergeben</value></data>
   <data name="keep_on_top" xml:space="preserve"><value>Im Vordergrund halten</value></data>
   <data name="keep_running_in_the_notification_area" xml:space="preserve"><value>Im Infobereich weiterlaufen</value></data>
   <data name="keep_your_phone_and_this_pc_on_the_same_wi_f" xml:space="preserve"><value>• Handy und PC müssen im selben WLAN sein.
@@ -676,4 +678,5 @@
   <data name="save_error" xml:space="preserve"><value>Speicherfehler</value></data>
   <data name="files_phone_offline" xml:space="preserve"><value>Dein Smartphone ist nicht verbunden. Die Dateien erscheinen hier, sobald es wieder da ist.</value></data>
   <data name="continue_title" xml:space="preserve"><value>Fortsetzen</value></data>
+  <data name="data_saver" xml:space="preserve"><value>Datensparmodus</value></data>
 </root>

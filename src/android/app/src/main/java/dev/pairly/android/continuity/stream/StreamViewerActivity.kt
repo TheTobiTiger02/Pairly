@@ -85,6 +85,8 @@ class StreamViewerActivity : Activity() {
     private lateinit var fitButton: TextView
 
     private var sessionId = ""
+    private var profile = ""
+    private lateinit var shortcuts: LinearLayout
     private var ownerDeviceId = ""
     private var activityInfo: ContinuityActivity? = null
     private var startedAt = 0L
@@ -130,9 +132,12 @@ class StreamViewerActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         val previous = sessionId
         readIntent(intent)
         if (previous != sessionId) {
+            refreshShortcuts()
+            (toolbar.getChildAt(0) as TextView).text = intent.getStringExtra("viewTitle") ?: activityInfo?.title.orEmpty()
             firstFrameShown = false
             placeholder.visibility = View.VISIBLE
             applyOrientation()
@@ -140,6 +145,8 @@ class StreamViewerActivity : Activity() {
     }
 
     private fun readIntent(intent: Intent) {
+        profile = intent.getStringExtra("viewProfile").orEmpty()
+        activityInfo = null
         sessionId = intent.getStringExtra(EXTRA_SESSION) ?: sessionId
         ownerDeviceId = intent.getStringExtra(EXTRA_OWNER) ?: ownerDeviceId
         startedAt = intent.getLongExtra(EXTRA_STARTED, SystemClock.elapsedRealtime())
@@ -256,7 +263,7 @@ class StreamViewerActivity : Activity() {
             setPadding(dp(12), dp(8), dp(8), dp(8))
             background = rounded(Color.argb(200, 28, 28, 34), 28f)
             addView(TextView(context).apply {
-                text = activityInfo?.title ?: ""
+                text = intent.getStringExtra("viewTitle") ?: activityInfo?.title.orEmpty()
                 setTextColor(Color.WHITE)
                 textSize = 14f
                 maxLines = 1
@@ -271,11 +278,19 @@ class StreamViewerActivity : Activity() {
             fitButton = pill("Fit") { toggleFit() }
             addView(fitButton)
             addView(pill("⟲") { rotate() })
-            addView(pill("On PC") { close(StreamActions.RETURN) })
+            addView(pill("⋯") { showViewMenu() })
             addView(pill("✕") { close(StreamActions.STOP) })
         }
         root.addView(toolbar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dp(8), dp(8), dp(8), 0) })
 
+        shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        root.addView(android.widget.HorizontalScrollView(this).apply {
+            addView(shortcuts)
+            isHorizontalScrollBarEnabled = false
+        }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            setMargins(dp(10), 0, dp(10), dp(12))
+        })
+        refreshShortcuts()
         handle = TextView(this).apply {
             text = "•••"
             setTextColor(Color.WHITE)
@@ -384,6 +399,7 @@ class StreamViewerActivity : Activity() {
 
     private fun setToolbarVisible(visible: Boolean) {
         main.removeCallbacks(hideToolbar)
+        shortcuts.visibility = if (visible) View.VISIBLE else View.GONE
         toolbar.visibility = if (visible) View.VISIBLE else View.GONE
         handle.visibility = if (visible) View.GONE else View.VISIBLE
         if (activityInfo?.playback != null) mediaBar.visibility = if (visible) View.VISIBLE else View.GONE
@@ -742,6 +758,65 @@ class StreamViewerActivity : Activity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) super.onKeyUp(keyCode, event) else true
+
+    private fun showViewMenu() {
+        val actions = linkedMapOf<String, () -> Unit>()
+        if (dev.pairly.android.continuity.ContinuitySession.grants and dev.pairly.android.continuity.Access.REMOTE != 0)
+            actions["Desktop and apps"] = { dev.pairly.android.continuity.remote.RemoteViews.choose(this) }
+        actions["Streaming quality"] = {
+            android.app.AlertDialog.Builder(this).setTitle("Streaming quality")
+                .setItems(arrayOf("Auto", "Quality", "Performance", "Data Saver")) { _, i ->
+                    sendControl(listOf("auto", "quality", "performance", "dataSaver")[i])
+                }.show()
+        }
+        if (shortcutProfile() != null) actions["Customize shortcuts"] = { editShortcuts() }
+        actions["Continue on PC"] = { close(StreamActions.RETURN) }
+        android.app.AlertDialog.Builder(this).setItems(actions.keys.toTypedArray()) { _, i ->
+            actions.values.elementAt(i).invoke()
+        }.show()
+    }
+
+    private fun shortcutProfile(): String? {
+        val app = profile.ifBlank { activityInfo?.app?.id.orEmpty() }
+        return if (app.isBlank() || app == "desktop") null else "keys." + Link.hostId + "." + app
+    }
+
+    private fun defaultKeys() = "Play=SPACE\nBookmark=B\nEdit=M\nHighlights=H\nChat=C\nFavorite=S\nPrevious=A\nNext=D\nFullscreen=F"
+
+    private fun refreshShortcuts() {
+        shortcuts.removeAllViews()
+        val key = shortcutProfile() ?: return
+        val saved = getSharedPreferences("viewer", MODE_PRIVATE).getString(key, "").orEmpty()
+        ViewerShortcuts.parse(saved)?.forEach { (label, code) ->
+            shortcuts.addView(pill(label) { sendKey(code) }.apply {
+                background = rounded(Color.argb(215, 28, 28, 34), 18f)
+            })
+        }
+    }
+
+    private fun editShortcuts() {
+        val key = shortcutProfile() ?: return
+        val prefs = getSharedPreferences("viewer", MODE_PRIVATE)
+        val input = android.widget.EditText(this).apply {
+            setText(prefs.getString(key, ""))
+            hint = "Bookmark=B\nPlay=SPACE"
+            minLines = 3
+            maxLines = 10
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Shortcuts · Label=Key")
+            .setView(input).setNeutralButton("Video preset", null)
+            .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Save", null).show()
+        dialog.getButton(-3).setOnClickListener { input.setText(defaultKeys()) }
+        dialog.getButton(-1).setOnClickListener {
+            val text = input.text.toString()
+            if (ViewerShortcuts.parse(text) == null) input.error = "Use up to 12 lines, e.g. Play=SPACE or Edit=M"
+            else if (shortcutProfile() == key) {
+                prefs.edit().putString(key, text).apply()
+                refreshShortcuts()
+                dialog.dismiss()
+            }
+        }
+    }
 
     private fun sendKey(keyCode: Int) {
         control(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, 0, metaState()))

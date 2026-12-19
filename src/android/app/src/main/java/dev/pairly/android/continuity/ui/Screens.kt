@@ -161,6 +161,8 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
                     }
                     Spacer(Modifier.height(Tokens.Space2))
                     StatusPill(status, pc?.name)
+                    if (status.isReady && dev.pairly.android.continuity.ContinuitySession.grants and Access.LIBRARY != 0)
+                        dev.pairly.android.continuity.player.LibraryEntry()
                     // Asleep or off: a phone on the same network wakes it, and away from home a device there does.
                     if (status.phase == LinkPhase.Offline && remember { dev.pairly.android.continuity.link.WakeOnLan.canWake(context) }) {
                         var waking by remember { mutableStateOf(false) }
@@ -168,7 +170,9 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
                         TextButton(enabled = !waking, onClick = {
                             waking = true
                             outcome = null
+                            val expected = Link.hostId
                             scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                              try {
                                 dev.pairly.android.continuity.link.WakeOnLan.wake(context)
                                 val relays = dev.pairly.android.continuity.link.WakeRelay.relays(context, Link.deviceId)
                                 val relayed = dev.pairly.android.continuity.link.WakeRelay.ask(context, Link.deviceId)
@@ -177,10 +181,22 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
                                     relays.isNotEmpty() -> "No device at home answered. At home, this phone wakes it itself."
                                     else -> null
                                 }
-                                delay(10_000)
+                                repeat(45) { second ->
+                                    if (Link.hostId != expected || Link.isReady) return@launch
+                                    if (second % 10 == 3 && Link.status.value.phase == LinkPhase.Offline)
+                                        dev.pairly.android.network.PairlyConnectionService.startConnect(context, userRetry = true)
+                                    delay(1000)
+                                }
+                                outcome = "PC didn’t connect. Check power and network, then retry."
+                              } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                              } catch (_: Exception) {
+                                outcome = "Couldn’t wake the PC. Check the home network and retry."
+                              } finally {
                                 waking = false
+                              }
                             }
-                        }) { Text(if (waking) "Waking your PC…" else "Wake your PC") }
+                        }) { Text(if (waking) "Waking and connecting…" else "Wake and Connect") }
                         outcome?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }

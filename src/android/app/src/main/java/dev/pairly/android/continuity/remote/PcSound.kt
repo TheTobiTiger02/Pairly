@@ -16,7 +16,7 @@ object PcSound {
     private var sink: MediaSink? = null
 
     /** Asks the PC to send its sound here, or to play it on its speakers again. */
-    fun set(on: Boolean) = PcControl.send(PcControlActions.SOUND, if (on) 1.0 else 0.0)
+    fun set(on: Boolean, both: Boolean = false) = PcControl.send(PcControlActions.SOUND, if (on) 1.0 else 0.0, if (both) "both" else null)
 
     /** The PC's answer: play while it says the sound is here. */
     @Synchronized

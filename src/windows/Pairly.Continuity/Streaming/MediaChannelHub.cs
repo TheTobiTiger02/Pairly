@@ -9,9 +9,8 @@ namespace Pairly.Continuity.Streaming;
 /// window video and sound to the phone, the phone's screen to the PC, and input both ways. It is
 /// opened once per session, so starting a stream never waits for a handshake.
 ///
-/// Writes go through one writer thread per phone. Video is the only thing allowed to be dropped:
-/// when the phone falls behind, delta frames are skipped until the next keyframe instead of
-/// letting latency pile up in socket buffers.
+/// One writer per phone. After dropping a delta frame wait for a fresh keyframe.
+/// Discard expired audio instead of replaying the backlog after a stall.
 /// </summary>
 public sealed class MediaChannelHub(StreamTicketStore tickets, DiagnosticsLog diagnostics) : IDisposable
 {
@@ -50,7 +49,7 @@ public sealed class MediaChannelHub(StreamTicketStore tickets, DiagnosticsLog di
 
     /// <summary>The phone's channel comes over Tailscale rather than the home network.</summary>
     public bool IsRemote(string deviceId) =>
-        _channels.TryGetValue(deviceId, out var channel) && BitrateLadder.IsRemote(channel.RemoteAddress);
+        _channels.TryGetValue(deviceId, out var channel) && BitrateLadder.OutsideLan(channel.RemoteAddress);
 
     /// <summary>A single-use ticket the phone presents to open its channel.</summary>
     public MediaChannelPayload Issue(string deviceId, string session)
@@ -123,13 +122,16 @@ public sealed class MediaChannelHub(StreamTicketStore tickets, DiagnosticsLog di
         _channels.Clear();
     }
 
-    private sealed record Outgoing(StreamChannel Channel, StreamRecordFlags Flags, long PresentationTimeUs, byte[] Payload);
+    private sealed record Outgoing(StreamChannel Channel, StreamRecordFlags Flags, long PresentationTimeUs, byte[] Payload)
+    {
+        public long QueuedAt { get; } = Environment.TickCount64;
+    }
 
     private sealed class Channel
     {
         private readonly MediaChannelHub _owner;
         private readonly StreamConnection _connection;
-        private readonly BlockingCollection<Outgoing> _queue = new();
+        private readonly BlockingCollection<Outgoing> _queue = new(256);
         private readonly CancellationTokenSource _stop = new();
         private int _queuedVideo;
         private bool _awaitingKeyframe;
@@ -153,32 +155,24 @@ public sealed class MediaChannelHub(StreamTicketStore tickets, DiagnosticsLog di
 
             if (record.Channel == StreamChannel.Video)
             {
-                var isKey = (record.Flags & (StreamRecordFlags.Keyframe | StreamRecordFlags.CodecConfig)) != 0;
+                var config = record.Flags.HasFlag(StreamRecordFlags.CodecConfig);
+                var key = record.Flags.HasFlag(StreamRecordFlags.Keyframe);
                 lock (_queue)
                 {
-                    if (!isKey && (_awaitingKeyframe || _queuedVideo >= MaxQueuedVideo))
+                    if (!config && (_queuedVideo >= MaxQueuedVideo || (_awaitingKeyframe && !key)))
                     {
-                        if (!_awaitingKeyframe)
-                        {
-                            _awaitingKeyframe = true;
-                            _owner.KeyframeNeeded?.Invoke(_connection.DeviceId);
-                        }
-
+                        _awaitingKeyframe = true;
                         return;
                     }
-
-                    if ((record.Flags & StreamRecordFlags.Keyframe) != 0)
-                    {
-                        _awaitingKeyframe = false;
-                    }
-
+                    if (key) _awaitingKeyframe = false;
                     _queuedVideo++;
                 }
             }
 
             try
             {
-                _queue.Add(record);
+                // A completely blocked socket cannot deliver controls either. Let it reconnect.
+                if (!_queue.TryAdd(record)) Close();
             }
             catch (InvalidOperationException)
             {
@@ -211,12 +205,19 @@ public sealed class MediaChannelHub(StreamTicketStore tickets, DiagnosticsLog di
 
                     if (record.Channel == StreamChannel.Video)
                     {
+                        bool request;
                         lock (_queue)
                         {
                             _queuedVideo--;
+                            request = _awaitingKeyframe && _queuedVideo == 0;
                         }
+                        // A bitrate change can recreate the encoder. Never do this in its
+                        // output callback or while holding the queue lock.
+                        if (request) _owner.KeyframeNeeded?.Invoke(_connection.DeviceId);
                     }
 
+                    if (record.Channel == StreamChannel.Audio && Environment.TickCount64 - record.QueuedAt > 150)
+                        continue;
                     _connection.WriteRecord(record.Flags, record.PresentationTimeUs, record.Payload, record.Channel);
                 }
             }

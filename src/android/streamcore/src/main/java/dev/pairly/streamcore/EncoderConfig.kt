@@ -23,7 +23,8 @@ enum class MirrorProfile(val wireName: String) {
     SHARPNESS("sharpness"),
 
     /** Interactive use. Lowest bitrate and shortest queue; blurs before it stutters. */
-    LOW_LATENCY("low-latency");
+    LOW_LATENCY("low-latency"),
+    DATA_SAVER("data-saver");
 
     companion object {
         fun fromWireName(value: String?): MirrorProfile =
@@ -83,6 +84,7 @@ object MirrorQualityPolicy {
         MirrorProfile.AUTO -> 0.10
         MirrorProfile.BALANCED -> 0.08
         MirrorProfile.LOW_LATENCY -> 0.06
+        MirrorProfile.DATA_SAVER -> 0.055
     }
 
     fun maxBitrateBps(profile: MirrorProfile): Int = when (profile) {
@@ -90,6 +92,7 @@ object MirrorQualityPolicy {
         MirrorProfile.AUTO -> 16_000_000
         MirrorProfile.BALANCED -> 10_000_000
         MirrorProfile.LOW_LATENCY -> 6_000_000
+        MirrorProfile.DATA_SAVER -> 2_000_000
     }
 
     fun degradationFor(profile: MirrorProfile): DegradationPreference = when (profile) {

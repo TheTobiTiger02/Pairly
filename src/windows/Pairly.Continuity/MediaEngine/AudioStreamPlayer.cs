@@ -49,6 +49,8 @@ public sealed unsafe class AudioStreamPlayer : IDisposable
         }
     }
 
+    public void SetVolume(float volume) => _voice.SetVolume(volume);
+
     public long ChunksPlayed { get; private set; }
 
     public long ChunksDropped { get; private set; }

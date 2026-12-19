@@ -15,6 +15,19 @@ public static class DesktopWindows
         "TextInputHost", "LockApp", "ApplicationFrameHost", "SystemSettings", "Taskmgr", "WindowsTerminal"
     };
 
+    public static bool IsForeground(IntPtr window) => window == GetForegroundWindow();
+
+    public static List<WindowInfo> OpenWindows()
+    {
+        var result = new List<WindowInfo>();
+        EnumWindows((handle, _) =>
+        {
+            if (Describe(handle) is { } info && info.ProcessId != Environment.ProcessId) result.Add(info);
+            return result.Count < 128;
+        }, IntPtr.Zero);
+        return result;
+    }
+
     public static WindowInfo? Foreground() => Describe(GetForegroundWindow());
 
     /// <summary>A window worth offering: visible, titled, not a shell surface or Pairly itself.</summary>
@@ -226,7 +239,7 @@ public static class DesktopWindows
     /// <summary>The monitor a window is mostly on, and that monitor's bounds in screen pixels.</summary>
     public static (IntPtr Monitor, int Left, int Top, int Width, int Height) MonitorOf(IntPtr handle)
     {
-        var monitor = MonitorFromWindow(handle, 2 /* MONITOR_DEFAULTTONEAREST */);
+        var monitor = MonitorFromWindow(handle, handle == IntPtr.Zero ? 1u : 2u);
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
         GetMonitorInfo(monitor, ref info);
         return (monitor, info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top);

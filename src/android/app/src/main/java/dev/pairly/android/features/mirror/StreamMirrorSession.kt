@@ -229,7 +229,7 @@ class StreamMirrorSession(
                     return@post
                 }
                 try {
-                    audio = PlaybackAudioStreamer(projection, client).also { it.start() }
+                    audio = PlaybackAudioStreamer(context, projection, client).also { it.start() }
                     Log.i(TAG, "Phone audio streaming.")
                 } catch (e: Exception) {
                     Log.w(TAG, "Phone audio capture could not start.", e)

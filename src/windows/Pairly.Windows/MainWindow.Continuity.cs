@@ -30,6 +30,12 @@ public partial class MainWindow
         try
         {
             var runtime = _continuity = new(link);
+            runtime.Host.DeviceSounds.Changed += (id, playing) => Dispatcher.BeginInvoke(() =>
+            {
+                if (playing && _activeMirrorWindow is MirrorWindow mirror && mirror.DeviceId == id)
+                    mirror.Close();
+                UpdatePhoneAudio();
+            });
             runtime.DefaultPhone = () => runtime.Host.Options.DefaultPhone;
             runtime.Coordinator.DevicesChanged += () => Dispatcher.BeginInvoke(() =>
             {
@@ -55,6 +61,51 @@ public partial class MainWindow
             RegisterContinueKeys();
         }
         catch (Exception ex) { ContinueStatus.Text = ex.Message; }
+    }
+
+    private void PhoneAudio_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetSelectedDevice() is not { Connected: true } device)
+        {
+            StatusText.Text = L.T("select_a_connected_phone_before_starting_mir");
+            return;
+        }
+        RequestPhoneAudio(device.DeviceId, _continuity?.Host.DeviceSounds.IsPlaying(device.DeviceId) != true);
+    }
+
+    private async void RequestPhoneAudio(string id, bool on)
+    {
+        if (_continuity?.Host is not { } host || !host.Allows(id, Access.Audio))
+        {
+            StatusText.Text = Tr("Allow audio for this phone in Continue settings.", "Audio für dieses Gerät in den Continue-Einstellungen erlauben.");
+            return;
+        }
+        try
+        {
+            if (!await host.SendAsync(id, MessageTypes.DeviceSound, new DeviceSoundPayload(on)))
+                StatusText.Text = Tr("Phone unavailable", "Telefon nicht erreichbar");
+            else if (on && !host.DeviceSounds.IsPlaying(id))
+                StatusText.Text = Tr("Approve audio sharing on your phone. Both apps must be up to date.", "Audiofreigabe am Telefon bestätigen. Beide Apps müssen aktuell sein.");
+        }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private void UpdatePhoneAudio()
+    {
+        if (PhoneAudioLabel == null) return;
+        var id = GetSelectedDevice()?.DeviceId;
+        var playing = id != null && _continuity?.Host.DeviceSounds.IsPlaying(id) == true;
+        PhoneAudioLabel.Text = playing ? Tr("Stop audio", "Audio stoppen") : L.T("audio_only");
+        NavAudioButton.ToolTip = PhoneAudioLabel.Text;
+        System.Windows.Automation.AutomationProperties.SetName(NavAudioButton, PhoneAudioLabel.Text);
+        PhoneAudioVolume.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
+        if (playing) _continuity!.Host.DeviceSounds.SetVolume(id!, (float)PhoneAudioVolume.Value);
+    }
+
+    private void PhoneAudioVolume_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_continuity != null && GetSelectedDevice() is { } device)
+            _continuity.Host.DeviceSounds.SetVolume(device.DeviceId, (float)e.NewValue);
     }
 
     private async Task StartActivitySourcesAsync(ContinuityRuntime runtime)
@@ -243,12 +294,18 @@ public partial class MainWindow
                 (Access.History, Tr("Share handoff history", "Übergabeverlauf teilen")),
                 (Access.Remote, Tr("Control PC input, apps and media", "Eingabe, Apps und Medien steuern")),
                 (Access.Stream, Tr("Stream and control PC windows", "PC-Fenster streamen und steuern")),
+                (Access.Library, Tr("Watch recordings and edit player highlights", "Aufnahmen ansehen und Highlights bearbeiten")),
+                (Access.SignIn, Tr("Offer Windows sign-in over Remote Desktop (NLA)", "Windows-Anmeldung über Remotedesktop anbieten (NLA)")),
+                (Access.Desktop, Tr("Show full desktop with PC control", "Gesamten Desktop mit PC-Steuerung anzeigen")),
                 (Access.Audio, Tr("Stream audio in either direction", "Audio in beide Richtungen übertragen")),
                 (Access.Power, Tr("Lock, sleep and shut down PC", "PC sperren, Energiesparmodus und Herunterfahren")),
                 (Access.Folders, Tr("Read shared PC folders", "Freigegebene Ordner lesen")),
                 (Access.Wake, Tr("Wake PC and use wake relays", "PC über Netzwerk wecken")),
                 (Access.Hotspot, Tr("Request phone hotspot", "Hotspot anfordern")) })
                 Toggle(card, label, host.Allows(id, permission), on => host.Grant(id, on ? host.Granted(id) | permission : host.Granted(id) & ~permission));
+            if (host.Coordinator is { } endpoint)
+                Toggle(card, Tr("Share public IP for discovery via ", "Öffentliche IP zur Suche teilen über ") + endpoint.Host,
+                    host.Allows(id, Access.Discovery), on => host.Grant(id, on ? host.Granted(id) | Access.Discovery : host.Granted(id) & ~Access.Discovery));
             var buttons = new WrapPanel();
             card.Children.Add(buttons);
             ActionButton(buttons, Tr("Rename", "Umbenennen"), async () =>
@@ -276,6 +333,7 @@ public partial class MainWindow
         Toggle(general, Tr("Bluetooth proximity suggestions", "Vorschläge über Bluetooth-Nähe"), options.Nearby, on => { options.Nearby = on; if (on) runtime.Nearby.Start(); else runtime.Nearby.Dispose(); });
         Toggle(general, Tr("Copy verification codes locally", "Bestätigungscodes lokal kopieren"), options.CopyCodes, on => options.CopyCodes = on);
         Toggle(general, Tr("Open received media and PDFs", "Empfangene Medien und PDFs öffnen"), options.AutoOpen, on => options.AutoOpen = on);
+        Toggle(general, Tr("Also play streamed apps on PC speakers", "Übertragene Apps auch am PC wiedergeben"), options.PlayOnBoth, on => options.PlayOnBoth = on);
         Toggle(general, Tr("Stream window audio", "Fensterton übertragen"), options.StreamAudio, on => options.StreamAudio = on);
         general.Children.Add(new TextBlock { Text = Tr("Stream quality", "Streamingqualität"), Margin = new Thickness(0,6,0,4) });
         var quality = new ComboBox { ItemsSource = Enum.GetValues<StreamQuality>(), SelectedItem = options.Quality };

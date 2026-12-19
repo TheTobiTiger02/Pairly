@@ -49,7 +49,12 @@ public sealed class ContinuityRuntime : IAsyncDisposable
             OpenInBrowser = (activity, browser) => mediaOpener.TryOpenAsync(activity, browser, CancellationToken.None),
             CaptureBrowserReturnTarget = Browser.CaptureReturnTarget
         };
-        Presence.Changed += Coordinator.SetLocalPresence;
+        Host.MessageReceived += new RemoteViews(Host, Apps.Pc).ReceiveAsync;
+        Presence.Changed += state =>
+        {
+            if (state == PresenceState.Locked) Host.WindowStreams.StopAll();
+            Coordinator.SetLocalPresence(state);
+        };
         Nearby = new NearbyDevices(Host.Devices, Host.Diagnostics, PresenceMonitor.IdleTime);
         Host.MessageReceived += (deviceId, envelope) =>
         {

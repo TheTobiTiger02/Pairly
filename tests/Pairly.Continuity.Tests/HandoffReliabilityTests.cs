@@ -304,6 +304,35 @@ public class HandoffReliabilityTests
     }
 
     [Fact]
+    public async Task RemoteControlDoesNotImplicitlyGrantMediaOrWindowsSignIn()
+    {
+        await using var f = new Fixture();
+        var phone = f.Pair("phone");
+        var requests = 0;
+        f.Host.MessageReceived += (_, envelope) =>
+        {
+            if (envelope.Type == "pc.view") requests++;
+            return Task.CompletedTask;
+        };
+        var menu = Envelope.Create("pc.view", phone, new { requestId = Guid.NewGuid().ToString("N"), target = "list" });
+        await f.DispatchAsync(phone, menu);
+        Assert.Equal(0, requests);
+        f.Host.Grant(phone, Access.Remote);
+        await f.DispatchAsync(phone, menu);
+        Assert.Equal(1, requests);
+        foreach (var grant in new[] { Access.Stream, Access.Audio, Access.Desktop, Access.SignIn, Access.Library, Access.Discovery })
+            Assert.False(f.Host.Allows(phone, grant));
+        Assert.False(await f.Host.SendAsync(phone, "player.reply", new { }));
+        Assert.False(await f.Host.SendAsync(phone, MessageTypes.DeviceSound, new { on = true }));
+        Assert.Throws<ArgumentException>(() => f.Host.WindowStreams.Start(phone, IntPtr.Zero, "bad", "bad"));
+        f.Host.Grant(phone, Access.Library);
+        await f.DispatchAsync(phone, menu);
+        Assert.Equal(1, requests);
+        Assert.False(await f.Host.SendAsync(phone, "pc.views", new { }));
+        Assert.Null(f.Link.ResolveFile!("player-invalid"));
+    }
+
+    [Fact]
     public async Task ParticipationRequiresBothSidesAndDoesNotSurviveRepairing()
     {
         await using var f = new Fixture();

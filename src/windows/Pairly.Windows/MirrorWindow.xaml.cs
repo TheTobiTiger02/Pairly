@@ -45,6 +45,8 @@ public partial class MirrorWindow : Window
     private DiagnosticsLog? _diagnostics;
     private int _statsTicks;
     private bool _isFullScreen;
+    private bool _draggingCaption;
+    public event Action? AudioOnlyRequested;
     private bool _isPlaying;
     private Rect _windowedBounds;
     private int _videoWidth;
@@ -120,6 +122,7 @@ public partial class MirrorWindow : Window
 
     private void WireControls()
     {
+        _topBar.AudioOnlyButton.Click += (_, _) => AudioOnlyRequested?.Invoke();
         _topBar.FitButton.Click += (_, _) => FitToVideo(keepSize: false);
         _topBar.FullScreenButton.Click += (_, _) => ToggleFullScreen();
         _topBar.MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
@@ -551,7 +554,7 @@ public partial class MirrorWindow : Window
 
     private void ShowControls()
     {
-        if (!IsLoaded || WindowState == WindowState.Minimized)
+        if (_draggingCaption || !IsLoaded || WindowState == WindowState.Minimized)
         {
             return;
         }
@@ -591,7 +594,7 @@ public partial class MirrorWindow : Window
     /// <summary>Lays the bars over the top and bottom edges of the video, in screen coordinates.</summary>
     private void PositionControls()
     {
-        if (!IsLoaded || PresentationSource.FromVisual(RootGrid) is not { CompositionTarget: { } target })
+        if (_draggingCaption || !IsLoaded || PresentationSource.FromVisual(RootGrid) is not { CompositionTarget: { } target })
         {
             return;
         }
@@ -625,7 +628,25 @@ public partial class MirrorWindow : Window
 
         // The classic caption drag, sent to this window although the press landed on the bar.
         ReleaseCapture();
-        SendMessageW(new WindowInteropHelper(this).Handle, WmNcLButtonDown, HtCaption, 0);
+        // The caption move runs a nested native message loop. Keep both layered HWNDs
+        // out of that loop instead of synchronously repositioning them for every pixel.
+        _draggingCaption = true;
+        _idleTimer.Stop();
+        try
+        {
+            _topBar.Hide();
+            _controlBar.Hide();
+            SendMessageW(new WindowInteropHelper(this).Handle, WmNcLButtonDown, HtCaption, 0);
+        }
+        finally
+        {
+            _draggingCaption = false;
+            if (!IsClosed)
+            {
+                PositionControls();
+                ShowControls();
+            }
+        }
     }
 
     // ---- States -----------------------------------------------------------------------------

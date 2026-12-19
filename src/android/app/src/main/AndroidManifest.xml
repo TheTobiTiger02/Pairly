@@ -210,6 +210,9 @@
             android:exported="false"
             android:label="Files on your PC" />
 
+        <activity android:name=".continuity.player.LibraryActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:exported="false" />
         <activity
             android:name=".continuity.player.PlayerActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"

@@ -8,6 +8,26 @@ namespace Pairly.Continuity.Tests;
 
 public class MediaTests
 {
+    [Fact]
+    public void PerformanceRecoversWithinItsBandwidthCap()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var ladder = new BitrateLadder(StreamQuality.Performance, false, now);
+        Assert.Equal(6_000_000, ladder.Bitrate);
+        Assert.Equal(3_000_000, ladder.Dropped(now.AddSeconds(3)));
+        Assert.Equal(6_000_000, ladder.Tick(now.AddSeconds(14)));
+        Assert.Null(ladder.Tick(now.AddSeconds(25)));
+    }
+
+    [Theory]
+    [InlineData("::ffff:192.168.0.4", false)]
+    [InlineData("172.31.0.23", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("100.101.2.3", true)]
+    [InlineData("203.0.113.1", true)]
+    public void InternetStreamsUseCompressedAudio(string address, bool remote) =>
+        Assert.Equal(remote, BitrateLadder.OutsideLan(System.Net.IPAddress.Parse(address)));
+
     // SPS + PPS as the NVIDIA H.264 MFT emits them: High profile, VUI with timing, no bitstream_restriction.
     private static readonly byte[] NvidiaConfig = Convert.FromHexString(
         "000000016764002aac2b403c036fde022000007d00003a9801e385540000000168ee3cb0");

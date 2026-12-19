@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
@@ -26,7 +25,6 @@ import dev.pairly.android.continuity.stream.StreamProtocol
 class PlaybackCapture(private val context: Context, private val projection: MediaProjection) {
     @Volatile private var running = false
     private var thread: Thread? = null
-    private var muted = false
 
     /** False without the microphone permission (Android files playback capture under it), or when Android refuses. */
     @SuppressLint("MissingPermission")
@@ -48,10 +46,6 @@ class PlaybackCapture(private val context: Context, private val projection: Medi
                 .setBufferSizeInBytes(CHUNK_BYTES * 8)
                 .build()
         }.getOrNull() ?: return false
-        context.getSystemService(AudioManager::class.java)?.let { manager ->
-            runCatching { manager.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0) }
-            muted = true
-        }
         // Opus away from home, when the PC plays it: a tenth of the upload for the same sound.
         val opus = if (Link.isRemote && OpusAudio.CODEC in MediaChannel.pcAudioCodecs && OpusAudio.canEncode)
             runCatching { OpusEncoder() }.getOrNull() else null
@@ -61,6 +55,7 @@ class PlaybackCapture(private val context: Context, private val projection: Medi
             val chunk = ByteArray(CHUNK_BYTES)
             try {
                 record.startRecording()
+                if (running) PlaybackRoute.active(context, this, true)
                 while (running) {
                     var filled = 0
                     while (filled < CHUNK_BYTES && running) {
@@ -77,7 +72,10 @@ class PlaybackCapture(private val context: Context, private val projection: Medi
                         }
                     }
                 }
+            } catch (error: Exception) {
+                if (running) android.util.Log.w("PairlyAudio", "Playback capture ended", error)
             } finally {
+                PlaybackRoute.active(context, this, false)
                 opus?.close()
                 runCatching { record.stop() }
                 record.release()
@@ -93,13 +91,7 @@ class PlaybackCapture(private val context: Context, private val projection: Medi
         running = false
         thread?.join(200)
         thread = null
-        if (muted) {
-            // Back to this device: its sound too.
-            runCatching {
-                context.getSystemService(AudioManager::class.java)?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
-            }
-            muted = false
-        }
+        PlaybackRoute.active(context, this, false)
     }
 
     private companion object {
