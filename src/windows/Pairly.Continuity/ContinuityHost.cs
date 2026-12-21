@@ -115,6 +115,7 @@ public sealed class ContinuityHost : IDisposable
     public static string GrantKey(string trustKey) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("Pairly grants/" + trustKey)));
     public Access Granted(string id) => Devices.GetDevice(id) is { } phone ? Options.Grants.GetValueOrDefault(GrantKey(phone.TrustKey)) : Access.None;
     public bool Allows(string id, Access access) => Granted(id).HasFlag(access);
+    internal bool CanTakePlayback(string id) => Sharing(id) && Allows(id, Access.Remote | Access.Library);
     public bool Sharing(string id) => Allows(id, Access.Handoff) && _participation.GetValueOrDefault(id);
     public void Grant(string id, Access access)
     {
@@ -215,8 +216,8 @@ public sealed class ContinuityHost : IDisposable
                 return;
             case "player.request":
                 if (!Allows(id, Access.Library) || !Guid.TryParseExact(msg.Id, "N", out _)) return;
-                var reply = await _library.QueryAsync(id, msg.Payload, () => _online.TryGetValue(id, out var active)
-                    && active == gen && Allows(id, Access.Library));
+                var reply = await _library.QueryAsync(id, msg.Payload, operation => _online.TryGetValue(id, out var active)
+                    && active == gen && (operation == "take" ? CanTakePlayback(id) : Allows(id, Access.Library)));
                 if (_online.TryGetValue(id, out var same) && same == gen)
                     await SendAsync(id, "player.reply", new { request = msg.Id, reply });
                 return;

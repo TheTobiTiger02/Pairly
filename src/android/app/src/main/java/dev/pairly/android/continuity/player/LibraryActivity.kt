@@ -75,6 +75,9 @@ class LibraryActivity : ComponentActivity() {
     private var progressBusy = false
     private var conflict = false
     private var opening = false
+    private var transfer by mutableStateOf<String?>(null)
+    private var leftPlayer = false
+    private var taking = false
     private var returning = false
     private var reconnecting by mutableStateOf(false)
     private var retryPlayback: Job? = null
@@ -104,10 +107,16 @@ class LibraryActivity : ComponentActivity() {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 if (error.errorCode in 2000..2999 && retries++ < 3) retryVideo()
-                else message = "Playback interrupted. Reopen the recording to retry."
+                else {
+                    transfer = null
+                    message = "Playback interrupted. Reopen the recording to retry."
+                }
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) retries = 0
+                if (state == Player.STATE_READY) {
+                    retries = 0
+                    finishTransfer()
+                }
             }
         })
         setContent {
@@ -122,7 +131,17 @@ class LibraryActivity : ComponentActivity() {
                 }
             }
         }
-        runRequest { catalog = ask("catalog") }
+        runRequest {
+            catalog = ask("catalog")
+            val id = intent.getStringExtra("recording")
+            val session = intent.getStringExtra("session")
+            if (!leftPlayer && savedInstanceState == null && id != null && !session.isNullOrBlank()) {
+                check(catalog.optString("current") == id && catalog.optString("session") == session) {
+                    "Playback changed. Choose a recording below."
+                }
+                openRecording(id, session)
+            }
+        }
         lifecycleScope.launch {
             while (isActive) {
                 val now = player.currentPosition.coerceAtLeast(0)
@@ -185,7 +204,7 @@ class LibraryActivity : ComponentActivity() {
         LibraryLink.ask(host, action, id, data)
 
     private fun saveProgress() {
-        if (returning || vod.isEmpty() || opening || progressBusy || conflict || player.playbackState != Player.STATE_READY) return
+        if (transfer != null || returning || vod.isEmpty() || opening || progressBusy || conflict || player.playbackState != Player.STATE_READY) return
         val id = vod
         val at = player.currentPosition / 1000.0
         if (kotlin.math.abs(at - lastProgress) < 0.5) return
@@ -202,7 +221,31 @@ class LibraryActivity : ComponentActivity() {
         }
     }
 
-    private fun openRecording(id: String) {
+    // Buffer the pinned stream before asking Windows to stop. A stale card, an
+    // inaccessible file or backing out during buffering leaves the PC playing.
+    private fun finishTransfer() {
+        val session = transfer ?: return
+        if (taking || isFinishing || player.playbackState != Player.STATE_READY ||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        taking = true
+        runRequest {
+            try {
+                check(ContinuitySession.grants and Access.REMOTE != 0 && dev.pairly.android.continuity.sharing(this@LibraryActivity)) {
+                    "Enable sharing and PC control to move playback."
+                }
+                val result = ask("take", JSONObject().put("session", session))
+                if (transfer != session || isFinishing) return@runRequest
+                lastProgress = result.getDouble("progress")
+                player.seekTo((lastProgress * 1000).toLong())
+                player.play()
+            } finally {
+                transfer = null
+                taking = false
+            }
+        }
+    }
+
+    private fun openRecording(id: String, session: String? = null) {
         if (opening || markPending) return
         player.pause()
         saveProgress()
@@ -227,6 +270,7 @@ class LibraryActivity : ComponentActivity() {
                 panel = ""
                 position = lastProgress.toInt()
                 player.setMediaItem(media(info), (lastProgress * 1000).toLong())
+                transfer = session?.takeUnless { leftPlayer }
                 player.prepare()
             } finally { opening = false }
         }
@@ -263,6 +307,16 @@ class LibraryActivity : ComponentActivity() {
         BackHandler(full || (panel != "" && vod != "")) { if (full) full = false else panel = "" }
         LaunchedEffect(message) { if (message.isNotBlank()) { delay(4000); message = "" } }
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            if (transfer != null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Text("Continuing on this phone…")
+                        TextButton(onClick = { finish() }) { Text("Cancel") }
+                    }
+                }
+                return@Column
+            }
             if (!full) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { finish() }) { Text("Close") }
@@ -698,11 +752,18 @@ class LibraryActivity : ComponentActivity() {
         }
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        if (::player.isInitialized) finishTransfer()
+    }
+
     override fun onPause() {
+        transfer = null
         if (::player.isInitialized) {
             player.pause()
             saveProgress()
         }
+        leftPlayer = true
         super.onPause()
     }
 
