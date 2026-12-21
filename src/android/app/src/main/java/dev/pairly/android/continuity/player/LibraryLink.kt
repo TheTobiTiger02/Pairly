@@ -1,6 +1,7 @@
 package dev.pairly.android.continuity.player
 
 import android.content.Intent
+import dev.pairly.android.continuity.protocol.Activity
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -48,18 +49,38 @@ internal object LibraryLink {
     }
 }
 
+internal data class PlayerCatalog(val name: String, val appId: String, val current: String, val title: String, val session: String) {
+    fun matches(activity: Activity) = activity.playback != null && appId.isNotBlank() &&
+        activity.app.id.equals(appId, ignoreCase = true) && session.isNotBlank() &&
+        title.isNotBlank() && title == activity.title && current.isNotBlank()
+
+    companion object {
+        fun read(data: JSONObject): PlayerCatalog {
+            val current = data.optString("current")
+            val videos = data.getJSONArray("videos")
+            val active = (0 until videos.length()).map { videos.getJSONObject(it) }.singleOrNull { it.optString("id") == current }
+            return PlayerCatalog(data.getString("name"), data.optString("appId"), current,
+                active?.optString("title").orEmpty(), data.optString("session"))
+        }
+    }
+}
+
 @Composable
-internal fun LibraryEntry() {
-    val context = LocalContext.current
-    val host = Link.hostId
-    var name by remember(host) { mutableStateOf("") }
-    LaunchedEffect(host) {
+internal fun rememberPlayerCatalog(host: String, titles: List<String>): PlayerCatalog? {
+    var catalog by remember(host) { mutableStateOf<PlayerCatalog?>(null) }
+    LaunchedEffect(host, titles) {
         while (isActive) {
-            name = runCatching { LibraryLink.ask(host, "catalog").getString("name") }.getOrDefault("")
+            catalog = runCatching { PlayerCatalog.read(LibraryLink.ask(host, "catalog")) }.getOrNull()
             delay(15000)
         }
     }
+    return catalog
+}
+
+@Composable
+internal fun LibraryEntry(name: String) {
+    val context = LocalContext.current
     if (name.isNotBlank()) OutlinedButton(onClick = {
-        context.startActivity(Intent(context, LibraryActivity::class.java).putExtra("host", host))
+        context.startActivity(Intent(context, LibraryActivity::class.java).putExtra("host", Link.hostId))
     }) { Text(name) }
 }

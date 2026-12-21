@@ -333,6 +333,24 @@ public class HandoffReliabilityTests
     }
 
     [Fact]
+    public async Task MovingPlaybackRequiresLibraryRemoteAndParticipation()
+    {
+        await using var f = new Fixture();
+        var phone = f.Pair("phone");
+        var required = Access.Handoff | Access.Remote | Access.Library;
+        foreach (var missing in new[] { Access.Remote, Access.Library, Access.Handoff })
+        {
+            f.Host.Grant(phone, required & ~missing);
+            Assert.False(f.Host.CanTakePlayback(phone));
+        }
+        f.Host.Grant(phone, required);
+        await f.DispatchAsync(phone, Envelope.Create("participation", phone, new { handoff = true }));
+        Assert.True(f.Host.CanTakePlayback(phone));
+        await f.DispatchAsync(phone, Envelope.Create("participation", phone, new { handoff = false }));
+        Assert.False(f.Host.CanTakePlayback(phone));
+    }
+
+    [Fact]
     public async Task ParticipationRequiresBothSidesAndDoesNotSurviveRepairing()
     {
         await using var f = new Fixture();

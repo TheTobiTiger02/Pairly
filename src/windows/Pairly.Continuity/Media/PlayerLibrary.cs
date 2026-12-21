@@ -24,13 +24,15 @@ internal sealed class PlayerLibrary
         _leases.TryGetValue(token, out var lease) && lease.Until > DateTime.UtcNow &&
         allowed(lease.Device) && File.Exists(lease.Path) ? lease.Path : null;
 
-    public async Task<JsonObject> QueryAsync(string device, JsonElement payload, Func<bool> allowed)
+    public async Task<JsonObject> QueryAsync(string device, JsonElement payload, Func<string, bool> allowed)
     {
         try
         {
-            if (!payload.TryGetProperty("action", out var action) || action.GetString() is not
-                ("catalog" or "open" or "marks" or "mark" or "edit" or "preview" or "progress" or "return" or "chat" or "user" or "art" or "export" or "sync" or "audio" or "import" or "locate"))
+            var operation = payload.TryGetProperty("action", out var action) ? action.GetString() : null;
+            if (operation is not
+                ("catalog" or "open" or "take" or "marks" or "mark" or "edit" or "preview" or "progress" or "return" or "chat" or "user" or "art" or "export" or "sync" or "audio" or "import" or "locate"))
                 return new() { ["error"] = "Unsupported player request." };
+            if (!allowed(operation)) return new() { ["error"] = "Playback transfer is not allowed." };
             var bytes = Encoding.UTF8.GetBytes(payload.GetRawText());
             if (bytes.Length > 16384) return new() { ["error"] = "Player request too large." };
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(16));
@@ -38,7 +40,7 @@ internal sealed class PlayerLibrary
             using var pipe = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, System.Security.Principal.TokenImpersonationLevel.Identification);
             await pipe.ConnectAsync(500, token);
-            if (!allowed()) return new();
+            if (!allowed(operation)) return new() { ["error"] = "Access ended." };
             await pipe.WriteAsync(BitConverter.GetBytes(bytes.Length), token);
             await pipe.WriteAsync(bytes, token);
             var header = new byte[4];
@@ -51,7 +53,7 @@ internal sealed class PlayerLibrary
             if (data.Remove("localVideo", out var local))
             {
                 var path = local!.GetValue<string>();
-                if (!allowed() || action.GetString() != "open" || !Path.IsPathFullyQualified(path) ||
+                if (operation != "open" || !allowed(operation) || !Path.IsPathFullyQualified(path) ||
                     path.StartsWith(@"\\") || !path.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
                     return new() { ["error"] = "Recording unavailable." };
                 Revoke(device);

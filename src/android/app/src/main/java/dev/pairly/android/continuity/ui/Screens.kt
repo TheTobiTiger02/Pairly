@@ -1,6 +1,10 @@
 package dev.pairly.android.continuity.ui
 
 import dev.pairly.android.continuity.Access
+import dev.pairly.android.continuity.ContinuitySession
+import dev.pairly.android.continuity.player.LibraryActivity
+import dev.pairly.android.continuity.player.LibraryEntry
+import dev.pairly.android.continuity.player.rememberPlayerCatalog
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pairly.android.continuity.apps.Choices
@@ -114,6 +118,9 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
     val peers by Link.peers.collectAsStateWithLifecycle()
     val local by HandoffEngine.local.collectAsStateWithLifecycle()
     val pc = peers.firstOrNull { it.kind == "pc" }
+    val library = if (status.isReady && ContinuitySession.grants and Access.LIBRARY != 0)
+        rememberPlayerCatalog(Link.hostId, pc?.activities.orEmpty().filter { it.playback != null }.map { it.title }.sorted())
+    else null
     val otherPhones = peers.filter { it.kind != "pc" && it.online }
     val ready = status.phase == LinkPhase.Ready && dev.pairly.android.continuity.sharing(LocalContext.current)
     var notice by remember { mutableStateOf<HandoffNotice?>(null) }
@@ -161,8 +168,7 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
                     }
                     Spacer(Modifier.height(Tokens.Space2))
                     StatusPill(status, pc?.name)
-                    if (status.isReady && dev.pairly.android.continuity.ContinuitySession.grants and Access.LIBRARY != 0)
-                        dev.pairly.android.continuity.player.LibraryEntry()
+                    if (library != null) LibraryEntry(library.name)
                     // Asleep or off: a phone on the same network wakes it, and away from home a device there does.
                     if (status.phase == LinkPhase.Offline && remember { dev.pairly.android.continuity.link.WakeOnLan.canWake(context) }) {
                         var waking by remember { mutableStateOf(false) }
@@ -211,17 +217,28 @@ fun ContinueScreen(onSettings: (() -> Unit)?) {
 
                 @Composable
                 fun PcCard(activity: dev.pairly.android.continuity.protocol.Activity, hero: Boolean) {
-                    val streams = activity.kind == ActivityKind.WindowStream ||
-                        (activity.content?.provider == "unknown" && activity.window != null)
+                    val recording = library?.takeIf { it.matches(activity) && pc?.deviceId == Link.hostId &&
+                        ContinuitySession.grants and Access.REMOTE != 0 }
+                    val streams = recording == null && (activity.kind == ActivityKind.WindowStream ||
+                        (activity.content?.provider == "unknown" && activity.window != null))
                     ActivityCard(activity, if (streams) "Watch here" else "Continue here",
                         if (streams) Icons.Rounded.Cast else Icons.Rounded.Smartphone,
-                        onAction = { HandoffEngine.continueWith(activity, pc!!.deviceId, Link.deviceId) },
-                        hero = hero, enabled = ready,
+                        onAction = {
+                            if (recording != null) {
+                                context.startActivity(Intent(context, LibraryActivity::class.java)
+                                    .putExtra("host", pc!!.deviceId).putExtra("recording", recording.current)
+                                    .putExtra("session", recording.session))
+                            } else HandoffEngine.continueWith(activity, pc!!.deviceId, Link.deviceId)
+                        },
+                        tapHeader = recording != null, hero = hero, enabled = ready,
                         choiceLabel = preferences.let { rememberedLabel(activity, pc!!.deviceId, Link.deviceId) },
-                        onChangeChoice = { HandoffEngine.continueWith(activity, pc!!.deviceId, Link.deviceId, ask = true) },
+                        onChangeChoice = if (recording != null) null else ({
+                            HandoffEngine.continueWith(activity, pc!!.deviceId, Link.deviceId, ask = true)
+                        }),
                         // Only the "now" card carries remote controls; the rest stay one line of buttons.
                         remote = if (hero) RemoteControl { action, position, volume -> HandoffEngine.command(pc!!.deviceId, activity.id, action, position, volume) } else null,
-                        secondaryAction = if (!streams && activity.window != null) {
+                        secondaryAction = if (!streams && activity.window != null &&
+                            (recording == null || ContinuitySession.grants and Access.STREAM != 0)) {
                             CardAction("Stream", Icons.Rounded.Cast) { HandoffEngine.pull(pc!!.deviceId, activity.id, activity.title, HandoffModes.STREAM) }
                         } else null)
                 }

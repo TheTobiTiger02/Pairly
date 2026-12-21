@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -154,6 +155,7 @@ fun ActivityCard(
     remote: RemoteControl? = null,
     secondaryAction: CardAction? = null,
     choiceLabel: String? = null,
+    tapHeader: Boolean = false,
     onChangeChoice: (() -> Unit)? = null
 ) {
     val now = rememberNow()
@@ -169,7 +171,8 @@ fun ActivityCard(
         // Secondary text follows the card's own content colour, so it reads on either container.
         val secondary = LocalContentColor.current.copy(alpha = 0.72f)
         Column(Modifier.padding(if (hero) Tokens.Space5 else Tokens.Space4)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                modifier = if (tapHeader) Modifier.clickable(enabled = enabled, onClickLabel = actionLabel, onClick = onAction) else Modifier) {
                 ActivityArt(activity, if (hero) 88.dp else 56.dp)
                 Spacer(Modifier.width(Tokens.Space4))
                 Column(Modifier.weight(1f)) {
