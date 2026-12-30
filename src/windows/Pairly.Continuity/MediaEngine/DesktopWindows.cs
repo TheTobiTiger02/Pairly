@@ -227,6 +227,10 @@ public static class DesktopWindows
         return (rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
+    /// <summary>True when the user could change the window's size by dragging its edge.</summary>
+    public static bool CanResize(IntPtr handle) =>
+        ((long)GetWindowLongPtr(handle, -16 /* GWL_STYLE */) & 0x00040000 /* WS_THICKFRAME */) != 0;
+
     /// <summary>Restores a minimized window: a minimized window has nothing to capture.</summary>
     public static void EnsureRestored(IntPtr handle)
     {
@@ -378,6 +382,7 @@ public static class DesktopWindows
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr hWnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr hWnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
