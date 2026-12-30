@@ -349,7 +349,7 @@ public sealed record CallRingingPayload(
 
 public sealed record CallLogRequestPayload(string RequestId);
 
-/// <summary>One call from the phone's history. Kind is "incoming", "outgoing" or "missed".</summary>
+/// <summary>One call from the phone's history. Kind is "incoming", "outgoing", "missed" or "declined".</summary>
 public sealed record CallLogEntryPayload(
     string Number,
     string? Name,
@@ -627,6 +627,9 @@ public sealed record FileShareChunkPayload(
 public sealed record FileShareCompletePayload(
     string TransferId,
     string ContentHash);
+
+/// <summary>Phone → PC: the user stopped sending this file.</summary>
+public sealed record FileShareCancelPayload(string TransferId);
 
 /// <summary>PC → phone. Status is accepted (after start), saved, or failed.</summary>
 public sealed record FileShareResultPayload(

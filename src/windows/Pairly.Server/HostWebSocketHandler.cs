@@ -192,6 +192,7 @@ public sealed class HostWebSocketHandler(
                 case ProtocolMessageTypes.FileShareStart:
                 case ProtocolMessageTypes.FileShareChunk:
                 case ProtocolMessageTypes.FileShareComplete:
+                case ProtocolMessageTypes.FileShareCancel:
                     await HandleFileShareAsync(envelope, connection, cancellationToken);
                     break;
                 case ProtocolMessageTypes.ContentTransferChunk:
@@ -878,6 +879,10 @@ public sealed class HostWebSocketHandler(
                 transferId = chunk.TransferId;
                 outcome = fileShares.Append(sessionId, chunk);
                 break;
+            case ProtocolMessageTypes.FileShareCancel:
+                var cancel = envelope.ReadPayload<FileShareCancelPayload>() ?? throw new InvalidOperationException("Missing file share cancel payload.");
+                fileShares.CancelFromPhone(sessionId, cancel.TransferId);
+                return;
             default:
                 var complete = envelope.ReadPayload<FileShareCompletePayload>() ?? throw new InvalidOperationException("Missing file share completion payload.");
                 transferId = complete.TransferId;

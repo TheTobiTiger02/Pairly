@@ -21,6 +21,9 @@ var tests = new (string Name, Func<Task> Run)[]
     ("file share saves verified files to the share folder", RunSync(FileShareSavesVerifiedFiles)),
     ("file share rejects damaged, oversized and foreign transfers", RunSync(FileShareRejectsBadTransfers)),
     ("file share keeps only a safe file name", RunSync(FileShareKeepsSafeFileNames)),
+    ("file share reports progress and stops from either side", RunSync(FileShareReportsProgressAndStops)),
+    ("web pages cannot reach the host", RunSync(WebPagesCannotReachTheHost)),
+    ("host endpoints refuse browser requests", HostEndpointsRefuseBrowserRequests),
     ("Windows strings have a German translation for every key", RunSync(WindowsStringsHaveGermanTranslations)),
     ("protocol rejects unsupported versions", RunSync(ProtocolRejectsUnsupportedVersions)),
     ("protocol round-trips release-ready optional payloads", RunSync(ProtocolRoundTripsReleaseReadyPayloads)),
@@ -82,6 +85,12 @@ var tests = new (string Name, Func<Task> Run)[]
     ("mirror stream hub pairs concurrent streams with their own format", MirrorStreamHubPairsConcurrentStreams),
     ("device registry sweeps abandoned temp files", RunSync(DeviceRegistrySweepsAbandonedTempFiles))
 };
+
+// Words after the project run only the tests whose name contains one of them.
+if (args.Length > 0)
+{
+    tests = tests.Where(test => args.Any(word => test.Name.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
+}
 
 var failed = 0;
 foreach (var test in tests)
@@ -190,6 +199,99 @@ static void FileShareRejectsBadTransfers()
     finally
     {
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+}
+
+static void FileShareReportsProgressAndStops()
+{
+    var folder = Path.Combine(Path.GetTempPath(), "pairly-share-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var receiver = new FileShareReceiver(folder);
+        var seen = new List<FileShareProgress>();
+        receiver.Changed += seen.Add;
+        var abc = Convert.ToBase64String("abc"u8.ToArray());
+
+        receiver.Begin("phone-1", new FileShareStartPayload("ok", "a.txt", 3));
+        receiver.Append("phone-1", new FileShareChunkPayload("ok", 0, abc));
+        receiver.Complete("phone-1", "phone-1", new FileShareCompletePayload("ok", Convert.ToHexString(SHA256.HashData("abc"u8.ToArray()))));
+        AssertEqual(FileShareState.Receiving, seen[0].State);
+        AssertEqual(FileShareState.Saved, seen[^1].State);
+        AssertEqual(3L, seen[^1].Received);
+        AssertTrue(File.Exists(seen[^1].SavedPath), "the saved path exists");
+
+        seen.Clear();
+        receiver.Begin("phone-1", new FileShareStartPayload("pc", "b.txt", 6));
+        receiver.Append("phone-1", new FileShareChunkPayload("pc", 0, abc));
+        receiver.Cancel("pc");
+        AssertFalse(receiver.Append("phone-1", new FileShareChunkPayload("pc", 1, abc)).Accepted, "a chunk after a cancel fails");
+        AssertEqual(1, seen.Count(change => change.State == FileShareState.Cancelled));
+        AssertEqual(FileShareState.Cancelled, seen[^1].State);
+
+        seen.Clear();
+        receiver.Begin("phone-1", new FileShareStartPayload("phone", "c.txt", 6));
+        receiver.CancelFromPhone("phone-2", "phone");
+        AssertEqual(1, receiver.ActiveTransfers);
+        receiver.CancelFromPhone("phone-1", "phone");
+        AssertEqual(FileShareState.Cancelled, seen[^1].State);
+        AssertEqual(0, receiver.ActiveTransfers);
+        AssertEqual(0, Directory.GetFiles(folder, "*.partial").Length);
+    }
+    finally
+    {
+        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+    }
+}
+
+static void WebPagesCannotReachTheHost()
+{
+    static bool Allowed(string path, string host, string origin = "", string site = "", bool https = false) =>
+        LocalRequestPolicy.IsAllowed(path, https, host, origin, site);
+    AssertTrue(Allowed("/v1/devices", "127.0.0.1"), "the desktop app");
+    AssertTrue(Allowed("/ws/v1/session", "127.0.0.1"), "the desktop socket");
+    AssertTrue(Allowed("/ws/v1/session", "10.0.2.2"), "an emulator");
+    AssertTrue(Allowed("/ws/v1/session", "192.168.1.20", https: true), "a phone");
+    AssertTrue(Allowed("/ws/v1/session", "desk.tail1234.ts.net", https: true), "a phone that uses a name");
+    AssertTrue(Allowed("/", "localhost", site: "none"), "an address typed by the user");
+    AssertTrue(Allowed("/continuity/browser", "127.0.0.1", "moz-extension://abc"), "the extension's own endpoint");
+    AssertFalse(Allowed("/v1/sms/threads", "127.0.0.1", "https://example.com"), "a foreign page");
+    AssertFalse(Allowed("/v1/sms/threads", "127.0.0.1", "null"), "a sandboxed page");
+    AssertFalse(Allowed("/ws/v1/session", "127.0.0.1", "https://example.com"), "a foreign page's socket");
+    AssertFalse(Allowed("/v1/media/x/1/thumb", "127.0.0.1", site: "cross-site"), "an image tag");
+    AssertFalse(Allowed("/v1/sms/threads", "rebind.example.com"), "DNS rebinding");
+    AssertFalse(Allowed("/continuity/browser", "rebind.example.com", "moz-extension://abc"), "DNS rebinding on the extension endpoint");
+}
+
+static async Task HostEndpointsRefuseBrowserRequests()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "pairly-local-" + Guid.NewGuid().ToString("N"));
+    var app = PairlyServer.Build("http://127.0.0.1:0", directory);
+    try
+    {
+        await app.StartAsync();
+        var address = app.Urls.Single();
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(address) };
+        AssertEqual(HttpStatusCode.OK, (await client.GetAsync("v1/devices")).StatusCode);
+        using var foreign = new HttpRequestMessage(HttpMethod.Post, "v1/pairing-ticket");
+        foreign.Headers.Add("Origin", "https://example.com");
+        AssertEqual(HttpStatusCode.Forbidden, (await client.SendAsync(foreign)).StatusCode);
+        using var rebound = new HttpRequestMessage(HttpMethod.Get, "v1/sms/threads");
+        rebound.Headers.Host = "rebind.example.com";
+        AssertEqual(HttpStatusCode.Forbidden, (await client.SendAsync(rebound)).StatusCode);
+
+        using var page = new ClientWebSocket();
+        page.Options.Proxy = null;
+        page.Options.SetRequestHeader("Origin", "https://example.com");
+        var refused = false;
+        try { await page.ConnectAsync(new Uri($"ws://{new Uri(address).Authority}/ws/v1/session?role=pc-app"), CancellationToken.None); }
+        catch (WebSocketException) { refused = true; }
+        AssertTrue(refused, "a page's socket is refused");
+    }
+    finally
+    {
+        await app.StopAsync();
+        await app.DisposeAsync();
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
 }
 

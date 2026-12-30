@@ -154,6 +154,12 @@ public sealed class FilePushService(
         }
         catch (IOException ex)
         {
+            // A phone that refuses halfway (cancelled there, storage full) says why and hangs up.
+            if (await Task.WhenAny(resultReady.Task, Task.Delay(500, CancellationToken.None)) == resultReady.Task)
+            {
+                return Describe(file.Name, resultReady.Task.Result);
+            }
+
             return new FilePushOutcome(false, $"{file.Name} could not be sent: {ex.Message}");
         }
         finally

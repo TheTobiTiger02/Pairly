@@ -270,7 +270,7 @@ public sealed class ContinuityHost : IDisposable
             MessageTypes.MediaChannel => CanUseMedia(id),
             MessageTypes.DeviceSound => Allows(id, Access.Audio),
             "player.reply" => Allows(id, Access.Library),
-            "pc.views" => Allows(id, Access.Remote),
+            "pc.views" or "pc.view.preview" => Allows(id, Access.Remote),
             MessageTypes.PcState => CanUseMedia(id) || Allows(id, Access.Power),
             MessageTypes.HostEndpoints => Allows(id, Access.Wake),
             MessageTypes.FileOffer or MessageTypes.FolderListing => Allows(id, Access.Folders),

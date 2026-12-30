@@ -13,7 +13,9 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
 {
     private sealed record Choice(string Name, WindowInfo? Window, CatalogApp? App);
     private sealed record Menu(DateTimeOffset Until, Dictionary<string, Choice> Choices);
-    private sealed record Request(string RequestId, string Target);
+    // Previews is absent from older phones; only those that ask get icons and pictures.
+    private sealed record Request(string RequestId, string Target, bool Previews = false);
+    private const int MaxPreviews = 16;
     private readonly ConcurrentDictionary<string, Menu> _menus = new();
 
     private static string? LogonPin()
@@ -33,6 +35,27 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
             return valid.Length == 1 ? Convert.ToBase64String(valid[0].GetCertHash(HashAlgorithmName.SHA256)) : null;
         }
         finally { foreach (var cert in certs) cert.Dispose(); }
+    }
+
+    /// <summary>Follows the list with one small picture per open window, so the list itself appears at once.</summary>
+    private async Task SendPreviewsAsync(string id, string requestId, bool desktop, Dictionary<string, Choice> entries)
+    {
+        try
+        {
+            if (desktop && await Task.Run(() => WindowPictures.Desktop()) is { } screen)
+                await host.SendAsync(id, "pc.view.preview", new { requestId, key = "desktop", image = Convert.ToBase64String(screen) });
+            foreach (var (key, choice) in entries.Where(pair => pair.Value.Window != null).Take(MaxPreviews))
+            {
+                if (!host.IsConnected(id) || !host.Allows(id, Access.Remote | Access.Stream) || PresenceMonitor.IsLocked()
+                    || !_menus.TryGetValue(id, out var menu) || menu.Choices != entries) return;
+                if (await Task.Run(() => WindowPictures.Preview(choice.Window!.Handle)) is { } picture)
+                    await host.SendAsync(id, "pc.view.preview", new { requestId, key, image = Convert.ToBase64String(picture) });
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            host.Diagnostics.Record(DiagnosticsCategory.Stream, "view.preview_failed", ex.GetType().Name, id);
+        }
     }
 
     public async Task ReceiveAsync(string id, Envelope envelope)
@@ -66,8 +89,21 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
                             entries[Guid.NewGuid().ToString("N")] = new(app.Name, null, app);
                 }
                 _menus[id] = new(DateTimeOffset.UtcNow.AddMinutes(2), entries);
-                var targets = entries.Select(pair => new { key = pair.Key, name = pair.Value.Name[..Math.Min(120, pair.Value.Name.Length)], running = pair.Value.Window != null });
-                await host.SendAsync(id, "pc.views", new { requestId, targets, desktop });
+                var icons = new Dictionary<string, string>();
+                if (request.Previews)
+                {
+                    foreach (var window in entries.Values.Select(choice => choice.Window).OfType<WindowInfo>().DistinctBy(window => window.ProcessName))
+                        if (WindowPictures.Icon(window) is { } icon) icons[window.ProcessName] = Convert.ToBase64String(icon);
+                }
+                var targets = entries.Select(pair => new
+                {
+                    key = pair.Key,
+                    name = pair.Value.Name[..Math.Min(120, pair.Value.Name.Length)],
+                    running = pair.Value.Window != null,
+                    app = request.Previews ? pair.Value.Window?.ProcessName : null
+                });
+                await host.SendAsync(id, "pc.views", new { requestId, targets, desktop, icons = request.Previews ? icons : null });
+                if (request.Previews) _ = SendPreviewsAsync(id, requestId, desktop, entries);
                 return;
             }
 
