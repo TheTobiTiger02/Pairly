@@ -120,7 +120,8 @@ class AppSmokeTest {
         click(R.string.action_not_now)
         waitFor(R.string.onboarding_permissions_title)
         screenshot("permissions")
-        click(R.string.action_skip_for_now)
+        // A phone that already allows something says "Continue" here.
+        click(if (exists(R.string.action_skip_for_now)) R.string.action_skip_for_now else R.string.action_continue)
         waitFor(R.string.onboarding_done_title)
         screenshot("done")
         click(R.string.action_start_using)

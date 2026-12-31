@@ -17,9 +17,9 @@ Messages, notifications, photos, files, a shared clipboard and your phone's scre
 [![Latest release](https://img.shields.io/github/v/release/TheTobiTiger02/Pairly?label=latest&color=4F5BE8)](https://github.com/TheTobiTiger02/Pairly/releases/latest)
 [![CI](https://github.com/TheTobiTiger02/Pairly/actions/workflows/ci.yml/badge.svg)](https://github.com/TheTobiTiger02/Pairly/actions/workflows/ci.yml)
 
-<img src="docs/screenshots/windows.png" width="820" alt="Pairly on Windows: Home and the pairing step of setup">
+<img src="docs/screenshots/windows.png" width="820" alt="Pairly on Windows: Home in light mode and Messages in dark mode">
 
-<img src="docs/screenshots/android.png" width="820" alt="Pairly on Android: welcome, a guided setup step, home and the shared clipboard">
+<img src="docs/screenshots/android.png" width="820" alt="Pairly on Android: welcome, home, the remote and a feature page">
 
 </div>
 

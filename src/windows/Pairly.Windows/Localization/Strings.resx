@@ -665,7 +665,7 @@
   <data name="n_new_phone_notifications" xml:space="preserve"><value>{0} new notifications on your phone</value></data>
   <data name="clear_all_notifications_question" xml:space="preserve"><value>Clear all notifications from this list? They stay on your phone.</value></data>
   <data name="forget_phone_question" xml:space="preserve"><value>Forget {0}? It disconnects, and you need to pair it again to use it with this PC.</value></data>
-  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} is not turned on yet. Open Pairly on your phone and turn it on under Settings, Phone features.</value></data>
+  <data name="feature_off_on_phone" xml:space="preserve"><value>{0}: off on your phone. Turn it on there in Pairly, under Settings, Phone features.</value></data>
   <data name="n_notifications" xml:space="preserve"><value>{0} notifications</value></data>
   <data name="showing_n_of_m" xml:space="preserve"><value>Showing {0} of {1}</value></data>
   <data name="n_conversations" xml:space="preserve"><value>{0} conversations</value></data>

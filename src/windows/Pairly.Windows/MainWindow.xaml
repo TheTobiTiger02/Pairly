@@ -454,7 +454,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel>
                                         <TextBlock Text="{l:Loc messages}" Style="{StaticResource PaneHeader}" />
-                                        <TextBlock x:Name="SmsStatusText" Text="{l:Loc select_a_phone_to_view_messages}" Style="{StaticResource CaptionText}"
+                                        <TextBlock x:Name="SmsStatusText" Text="{l:Loc select_a_phone_to_view_messages}" Style="{StaticResource CaptionText}" TextWrapping="Wrap"
                                                    Margin="0,2,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -642,7 +642,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <TextBlock Text="{l:Loc photos}" Style="{StaticResource PaneHeader}" />
-                                <TextBlock x:Name="PhotosStatusText" Text="{l:Loc select_a_phone_to_browse_photos}" Style="{StaticResource CaptionText}"
+                                <TextBlock x:Name="PhotosStatusText" Text="{l:Loc select_a_phone_to_browse_photos}" Style="{StaticResource CaptionText}" TextWrapping="Wrap"
                                            Margin="0,2,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1746,7 +1746,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="{l:Loc tour_notifications_title}" Style="{StaticResource PaneHeader}" />
-                                        <TextBlock x:Name="NotificationStatusText" Text="{l:Loc select_a_phone_to_view_notifications}" Style="{StaticResource CaptionText}"
+                                        <TextBlock x:Name="NotificationStatusText" Text="{l:Loc select_a_phone_to_view_notifications}" Style="{StaticResource CaptionText}" TextWrapping="Wrap"
                                                    Margin="0,1,0,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
                                     </StackPanel>
                                     <ToggleButton x:Name="NotificationFilterToggle" Grid.Column="1" Style="{StaticResource IconToggleButton}" Content="&#xE71C;"

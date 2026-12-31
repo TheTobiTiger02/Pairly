@@ -2558,8 +2558,14 @@ public partial class MainWindow : Window
             {
                 // The library is read again only when the phone sent something new for it. Reading it
                 // on every refresh meant every photo on every notification.
-                var libraryVersion = (selectedDevice.DeviceId, await FetchPhotoVersionAsync(selectedDevice.DeviceId));
-                if (libraryVersion != _shownLibraryVersion && await FetchPhotosAsync(selectedDevice.DeviceId) is { } photos)
+                var photosOff = FeatureOff(selectedDevice, "photos");
+                var libraryVersion = photosOff ? default : (selectedDevice.DeviceId, await FetchPhotoVersionAsync(selectedDevice.DeviceId));
+                if (photosOff)
+                {
+                    ReconcilePhotos(Array.Empty<MediaItemViewModel>());
+                    _shownLibraryVersion = default;
+                }
+                else if (libraryVersion != _shownLibraryVersion && await FetchPhotosAsync(selectedDevice.DeviceId) is { } photos)
                 {
                     ReconcilePhotos(photos);
                     _shownLibraryVersion = libraryVersion;
@@ -2586,7 +2592,8 @@ public partial class MainWindow : Window
                 MirrorStatusText.Text = L.T("no_active_mirror_session");
             }
 
-            var notifications = selectedDevice is null
+            // Off on the phone means gone here too, not the last list it sent.
+            var notifications = selectedDevice is null || FeatureOff(selectedDevice, "notifications")
                 ? Array.Empty<NotificationPayload>()
                 : await _host.GetFromJsonAsync<NotificationPayload[]>(
                     $"v1/notifications/{Uri.EscapeDataString(selectedDevice.DeviceId)}",
@@ -2616,7 +2623,7 @@ public partial class MainWindow : Window
                         ? L.F("n_notifications", _allNotifications.Length)
                         : L.F("showing_n_of_m", NotificationsList.Items.Count, _allNotifications.Length);
 
-            var smsThreads = selectedDevice is null
+            var smsThreads = selectedDevice is null || FeatureOff(selectedDevice, "sms")
                 ? Array.Empty<SmsThreadViewModel>()
                 : (await _host.GetFromJsonAsync<SmsThreadPayload[]>(
                     $"v1/sms/{Uri.EscapeDataString(selectedDevice.DeviceId)}/threads",
@@ -3385,6 +3392,10 @@ public partial class MainWindow : Window
 
     /// <summary>What to do when a feature is not turned on in the phone app, in plain words.</summary>
     private static string FeatureOffText(string featureNameKey) => L.F("feature_off_on_phone", L.T(featureNameKey));
+
+    /// <summary>The phone said this is off. A phone that said nothing yet isn't off.</summary>
+    private static bool FeatureOff(LinkedDevice device, string feature) =>
+        device.Permissions?.ContainsKey(feature) == true && !PermissionGranted(device, feature);
 
     private static bool PermissionGranted(LinkedDevice device, string feature) =>
         device.Permissions is not null

@@ -391,7 +391,8 @@
                                        Text="{Binding (controls:Fluent.Placeholder), RelativeSource={RelativeSource TemplatedParent}}"
                                        Foreground="{DynamicResource TextSecondaryBrush}" IsHitTestVisible="False"
                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Visibility="Collapsed" />
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                            <!-- The host already applies the text box's padding; a margin here would double it. -->
+                            <ScrollViewer x:Name="PART_ContentHost"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <TextBlock x:Name="Glyph" Grid.Column="1" Style="{StaticResource IconGlyph}" FontSize="13" Margin="0,0,11,0"
                                        Text="{Binding (controls:Fluent.Icon), RelativeSource={RelativeSource TemplatedParent}}"

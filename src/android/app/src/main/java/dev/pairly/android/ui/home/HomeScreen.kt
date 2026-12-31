@@ -137,9 +137,9 @@ fun HomeScreen(state: AppState, callbacks: HomeCallbacks, showPowerOffer: Boolea
         if (open.may(Access.FOLDERS) || library != null) item { FromPc(open, library?.name) }
         if (recent.isNotEmpty()) item {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel(stringResource(R.string.home_recent), Modifier.weight(1f))
-                    if (transfers.isNotEmpty()) TextButton(onClick = callbacks.openTransfers) { Text(stringResource(R.string.action_show_all)) }
+                Row {
+                    SectionLabel(stringResource(R.string.home_recent), Modifier.weight(1f).alignByBaseline())
+                    if (transfers.isNotEmpty()) TextButton(onClick = callbacks.openTransfers, modifier = Modifier.alignByBaseline()) { Text(stringResource(R.string.action_show_all)) }
                 }
                 recent.forEach { entry ->
                     ListRow(entry.title, subtitle = entry.detail, icon = entry.icon, titleLines = 1) {
@@ -206,12 +206,14 @@ private fun Now(open: ContinueState, library: dev.pairly.android.continuity.play
     val here = open.local.firstOrNull()?.takeIf { it.playback?.playing == true || onPc.isEmpty() }
     val shown = (if (onPc.isNotEmpty()) 1 else 0) + if (here != null) 1 else 0
     val more = onPc.size + open.local.size + open.otherPhones.sumOf { it.activities.size } - shown
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column {
         when {
             !open.on -> ContinueSetupHint(open, callbacks.openContinueSettings)
             open.ready -> {
-                onPc.firstOrNull()?.let { PcActivityCard(it, open, library, detailed = false) }
-                here?.let { LocalActivityCard(it, open, detailed = false) }
+                Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                    onPc.firstOrNull()?.let { PcActivityCard(it, open, library, detailed = false) }
+                    here?.let { LocalActivityCard(it, open, detailed = false) }
+                }
                 if (more > 0) TextButton(onClick = callbacks.openContinue, modifier = Modifier.align(Alignment.End)) {
                     Text(pluralStringResource(R.plurals.home_more_open, more, more))
                 }

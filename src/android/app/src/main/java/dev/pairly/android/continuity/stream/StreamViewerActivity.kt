@@ -265,7 +265,7 @@ class StreamViewerActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(8), dp(8))
-            background = rounded(Color.argb(200, 28, 28, 34), 28f)
+            background = rounded(Color.argb(235, 28, 28, 34), 28f)
             addView(TextView(context).apply {
                 text = intent.getStringExtra("viewTitle") ?: activityInfo?.title.orEmpty()
                 setTextColor(Color.WHITE)
@@ -307,7 +307,7 @@ class StreamViewerActivity : Activity() {
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(dp(16), 0, dp(16), 0)
-            background = rounded(Color.argb(170, 28, 28, 34), 20f)
+            background = rounded(Color.argb(215, 28, 28, 34), 20f)
             setOnClickListener { setToolbarVisible(true) }
         }
         root.addView(handle, FrameLayout.LayoutParams(WRAP, dp(36), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
@@ -316,7 +316,7 @@ class StreamViewerActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = rounded(Color.argb(200, 28, 28, 34), 28f)
+            background = rounded(Color.argb(235, 28, 28, 34), 28f)
             addView(pill("−10") { media(MediaActions.SKIP, -10_000) })
             addView(pill("⏯") { media(MediaActions.TOGGLE) })
             addView(pill("+10") { media(MediaActions.SKIP, 10_000) })
@@ -368,7 +368,7 @@ class StreamViewerActivity : Activity() {
                         val meta = -code
                         if (!modifiers.remove(meta)) modifiers += meta
                         view.alpha = if (meta in modifiers) 1f else 0.75f
-                        view.background = rounded(if (meta in modifiers) Color.rgb(79, 70, 229) else Color.argb(90, 255, 255, 255), 18f)
+                        view.background = rounded(if (meta in modifiers) Color.rgb(79, 70, 229) else Color.argb(60, 255, 255, 255), 18f)
                     }
                     else -> sendKey(code)
                 }
@@ -394,7 +394,7 @@ class StreamViewerActivity : Activity() {
         gravity = Gravity.CENTER
         minWidth = dp(44)
         setPadding(dp(12), dp(8), dp(12), dp(8))
-        background = rounded(Color.argb(90, 255, 255, 255), 18f)
+        background = rounded(Color.argb(60, 255, 255, 255), 18f)
         layoutParams = LinearLayout.LayoutParams(WRAP, dp(40)).apply { setMargins(dp(3), 0, dp(3), 0) }
         setOnClickListener { onClick() }
     }
@@ -742,7 +742,7 @@ class StreamViewerActivity : Activity() {
         for (index in 0 until keyRow.childCount) {
             (keyRow.getChildAt(index) as? TextView)?.let {
                 it.alpha = 1f
-                it.background = rounded(Color.argb(90, 255, 255, 255), 18f)
+                it.background = rounded(Color.argb(60, 255, 255, 255), 18f)
             }
         }
     }

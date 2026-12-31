@@ -665,7 +665,7 @@
   <data name="n_new_phone_notifications" xml:space="preserve"><value>{0} neue Benachrichtigungen auf deinem Smartphone</value></data>
   <data name="clear_all_notifications_question" xml:space="preserve"><value>Alle Benachrichtigungen aus dieser Liste entfernen? Auf deinem Smartphone bleiben sie erhalten.</value></data>
   <data name="forget_phone_question" xml:space="preserve"><value>{0} vergessen? Die Verbindung wird getrennt, und du musst es neu koppeln, um es mit diesem PC zu nutzen.</value></data>
-  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} ist noch nicht eingeschaltet. Öffne Pairly auf deinem Smartphone und schalte es unter Einstellungen, Handyfunktionen ein.</value></data>
+  <data name="feature_off_on_phone" xml:space="preserve"><value>{0}: am Handy ausgeschaltet. Einschalten kannst du das dort in Pairly unter Einstellungen, Handyfunktionen.</value></data>
   <data name="n_notifications" xml:space="preserve"><value>{0} Benachrichtigungen</value></data>
   <data name="showing_n_of_m" xml:space="preserve"><value>{0} von {1} angezeigt</value></data>
   <data name="n_conversations" xml:space="preserve"><value>{0} Unterhaltungen</value></data>
