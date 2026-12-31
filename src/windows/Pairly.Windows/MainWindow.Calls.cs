@@ -19,6 +19,7 @@ public partial class MainWindow
     private readonly ObservableCollection<CallViewModel> _calls = new();
     private string? _callsDeviceId;
     private bool _callsLoading;
+    private (string DeviceId, string Number, string? Name, DateTimeOffset At)? _dialled;
 
     private async Task LoadCallsAsync(bool force)
     {
@@ -126,6 +127,7 @@ public partial class MainWindow
             return;
         }
 
+        _dialled = (device.DeviceId, number, shownAs == number ? null : shownAs, DateTimeOffset.UtcNow);
         try
         {
             using var response = await _host.PostAsJsonAsync(
@@ -167,6 +169,7 @@ public sealed class CallViewModel(CallLogEntryPayload entry)
     public string Detail { get; } = entry.Kind switch
     {
         "missed" => L.T("call_missed"),
+        "declined" => L.T("call_declined"),
         "outgoing" => L.F("call_outgoing", Duration(entry.DurationSeconds)),
         _ => L.F("call_incoming", Duration(entry.DurationSeconds))
     };

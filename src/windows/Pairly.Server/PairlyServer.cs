@@ -42,6 +42,9 @@ public sealed class PairlyServer
     public Adb.AdbMirrorLauncher? AdbMirror =>
         _app?.Services.GetService<Adb.AdbMirrorLauncher>();
 
+    /// <summary>Files on their way from a phone. Null until the host is running.</summary>
+    public FileShareReceiver? FileShares => _app?.Services.GetService<FileShareReceiver>();
+
     /// <summary>Sends PC files to a phone. Null until the host is running.</summary>
     public Streaming.FilePushService? FilePush =>
         _app?.Services.GetService<Streaming.FilePushService>();

@@ -227,7 +227,7 @@ public partial class MainWindow
 
             // Dark-mode candidate, theme and language through the real controls in Settings.
             // The user's own look, put back once the checks are done.
-            var savedAccent = _preferences.Accent ?? "Violet";
+            var savedAccent = _preferences.Accent ?? "System";
             var contrastFailures = ThemeManager.ContrastFailures();
             Expect(contrastFailures.Count == 0, "every accent to meet 4.5:1 text contrast " + string.Join("; ", contrastFailures));
             ApplyAccent("Violet");
@@ -237,7 +237,7 @@ public partial class MainWindow
             ThemeCombo.SelectedIndex = 2; // Dark
             await settle(150);
             Expect(ThemeManager.IsDark || ThemeManager.IsHighContrast, "Dark to switch the theme");
-            Expect(ThemeManager.IsHighContrast || (TryFindResource("WindowBrush") as SolidColorBrush)?.Color == Color.FromRgb(0x17, 0x18, 0x1B), "dark mode to use the dark ground");
+            Expect(ThemeManager.IsHighContrast || (TryFindResource("WindowBrush") as SolidColorBrush)?.Color == Color.FromRgb(0x1D, 0x21, 0x26), "dark mode to use the dark ground");
 
             // The accent picker applies live, and back.
             ((System.Windows.Controls.RadioButton)AccentPickerPanel.Children[8]).IsChecked = true; // Pink

@@ -77,7 +77,9 @@ public partial class MainWindow
     {
         if (_continuity?.Host is not { } host || !host.Allows(id, Access.Audio))
         {
-            StatusText.Text = Tr("Allow audio for this phone in Continue settings.", "Audio für dieses Gerät in den Continue-Einstellungen erlauben.");
+            PhoneAudioHint.Text = L.T("audio_not_allowed");
+            PhoneAudioHint.Visibility = PhoneAudioAllow.Visibility = Visibility.Visible;
+            SelectPage(HomeTabIndex);
             return;
         }
         try
@@ -90,9 +92,19 @@ public partial class MainWindow
         catch (Exception ex) { StatusText.Text = ex.Message; }
     }
 
+    /// <summary>The permission, right where it was missing.</summary>
+    private void PhoneAudioAllow_Click(object sender, RoutedEventArgs e)
+    {
+        if (_continuity?.Host is not { } host || GetSelectedDevice() is not { } device) return;
+        host.Grant(device.DeviceId, host.Granted(device.DeviceId) | Access.Audio);
+        PhoneAudioHint.Visibility = PhoneAudioAllow.Visibility = Visibility.Collapsed;
+        RequestPhoneAudio(device.DeviceId, true);
+    }
+
     private void UpdatePhoneAudio()
     {
         if (PhoneAudioLabel == null) return;
+        PhoneAudioHint.Visibility = PhoneAudioAllow.Visibility = Visibility.Collapsed;
         var id = GetSelectedDevice()?.DeviceId;
         var playing = id != null && _continuity?.Host.DeviceSounds.IsPlaying(id) == true;
         PhoneAudioLabel.Text = playing ? Tr("Stop audio", "Audio stoppen") : L.T("audio_only");
@@ -168,31 +180,71 @@ public partial class MainWindow
 
     private static void CopyVerificationCode(string text)
     {
-        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"(?i)\b(code|otp|pin|tan|einmalcode|bestätigungscode|verification)\b")) return;
-        var digits = System.Text.RegularExpressions.Regex.Matches(text, @"(?<!\d)\d{4,8}(?!\d)");
-        if (digits.Count != 1) return;
-        try
-        {
-            var data = new System.Windows.DataObject();
-            data.SetText(digits[0].Value);
-            data.SetData("Pairly.LocalOnly", "1");
-            data.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
-            System.Windows.Clipboard.SetDataObject(data, true);
-        }
-        catch (System.Runtime.InteropServices.ExternalException) { }
+        if (OneTimeCode.Find(text) is { Length: > 0 } code) OneTimeCode.Copy(code);
     }
+
 
     private StackPanel ContinueCard(string title)
     {
+        ContinueContent.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("SectionTitle"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 6) });
         var card = new StackPanel();
-        card.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,8) });
-        ContinueContent.Children.Add(new Border { Style = (Style)FindResource("PageCard"), Padding = new Thickness(16), Margin = new Thickness(0,0,0,12), Child = card });
+        ContinueContent.Children.Add(new Border { Style = (Style)FindResource("PageCard"), Padding = new Thickness(16, 6, 12, 6), Child = card });
         return card;
+    }
+
+    /// <summary>A row in a card: text on the left, what can be done on the right, a hairline to the row above.</summary>
+    private static DockPanel ContinueRow(Panel card, string title, string? detail, params UIElement[] right)
+    {
+        if (card.Children.Count > 0)
+        {
+            var line = new Border { Height = 1, Margin = new Thickness(0, 4, 0, 4) };
+            line.SetResourceReference(Border.BackgroundProperty, "DividerBrush");
+            card.Children.Add(line);
+        }
+
+        var row = new DockPanel { MinHeight = 38 };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
+        foreach (var item in right) actions.Children.Add(item);
+        DockPanel.SetDock(actions, Dock.Right);
+        row.Children.Add(actions);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = title });
+        if (detail is not null)
+        {
+            var caption = new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, Margin = new Thickness(0, 1, 0, 0) };
+            caption.SetResourceReference(StyleProperty, "CaptionText");
+            text.Children.Add(caption);
+        }
+        row.Children.Add(text);
+        card.Children.Add(row);
+        return row;
+    }
+
+    private static void ContinueNote(Panel card, string text)
+    {
+        var note = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, Margin = new Thickness(0, 8, 0, 8) };
+        note.SetResourceReference(StyleProperty, "BodyText");
+        card.Children.Add(note);
+    }
+
+    /// <summary>What most people never need, one click away.</summary>
+    private StackPanel ContinueMore(Panel card, string title)
+    {
+        var inner = new StackPanel { Margin = new Thickness(8, 4, 0, 4) };
+        card.Children.Add(new System.Windows.Controls.Expander { Header = title, Content = inner, Margin = new Thickness(-8, 4, 0, 4) });
+        return inner;
     }
 
     private Button ActionButton(Panel panel, string title, Func<Task> run)
     {
-        var button = new Button { Content = title, Style = (Style)FindResource("SubtleButton"), Margin = new Thickness(0,2,8,2) };
+        var button = MakeButton(title, run);
+        panel.Children.Add(button);
+        return button;
+    }
+
+    private Button MakeButton(string title, Func<Task> run, string style = "SecondaryButton")
+    {
+        var button = new Button { Content = title, Style = (Style)FindResource(style), Margin = new Thickness(0, 2, 8, 2), HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
         button.Click += async (_, _) =>
         {
             button.IsEnabled = false;
@@ -200,19 +252,23 @@ public partial class MainWindow
             catch (Exception ex) { ContinueStatus.Text = ex.Message; }
             finally { button.IsEnabled = true; }
         };
-        panel.Children.Add(button);
         return button;
     }
 
-    private void Toggle(Panel panel, string label, bool active, Action<bool> change)
+    private void Toggle(Panel panel, string label, string? detail, bool active, Action<bool> change)
     {
-        var box = new CheckBox { Content = label, IsChecked = active, Margin = new Thickness(0,5,0,5), Style = (Style)FindResource("ToggleSwitch") };
-        box.Click += (_, _) =>
+        var box = new CheckBox { IsChecked = active, Style = (Style)FindResource("ToggleSwitch") };
+        System.Windows.Automation.AutomationProperties.SetName(box, label);
+        if (detail is not null) System.Windows.Automation.AutomationProperties.SetHelpText(box, detail);
+        void Save(object sender, RoutedEventArgs e)
         {
             try { change(box.IsChecked == true); _continuity!.Host.Save(); }
             catch (Exception ex) { ContinueStatus.Text = ex.Message; RenderContinue(); }
-        };
-        panel.Children.Add(box);
+        }
+
+        box.Checked += Save;
+        box.Unchecked += Save;
+        ContinueRow(panel, label, detail, box);
     }
 
     private void RenderContinue()
@@ -220,29 +276,34 @@ public partial class MainWindow
         if (_continuity is not { } runtime || ContinueContent is null) return;
         var host = runtime.Host;
         var coordinator = runtime.Coordinator;
-        var options = host.Options;
         ContinueContent.Children.Clear();
+        ContinueTitle.Text = L.T(_showAccess ? "continue_access" : "continue_title");
+        ContinueSettingsButton.Content = L.T(_showAccess ? "action_back" : "continue_access");
+        ContinueStatus.Text = _showAccess
+            ? Tr("Everything is off until you turn it on. Changes apply at once.", "Alles ist aus, bis du es einschaltest. Änderungen gelten sofort.")
+            : Tr("Pick up on this PC what is open on your phone, and the other way round.", "Mach an diesem PC weiter, wo du am Handy aufgehört hast, und umgekehrt.");
         foreach (var request in runtime.Browser.PendingApprovals)
-            ActionButton(ContinueCard(request.Browser), Tr("Allow browser", "Browser erlauben"), async () => { await runtime.Browser.ApproveAsync(request.ConnectionId); RenderContinue(); });
+            ContinueRow(ContinueCard(Tr("A browser wants to connect", "Ein Browser möchte sich verbinden")), request.Browser, null,
+                MakeButton(Tr("Allow browser", "Browser erlauben"), async () => { await runtime.Browser.ApproveAsync(request.ConnectionId); RenderContinue(); }, "AccentButton"));
 
         if (_showAccess) { RenderContinueSettings(runtime); return; }
         var phones = coordinator.GetDevices().Skip(1).Where(x => x.Online).ToArray();
         if (phones.Length == 0)
         {
-            var card = ContinueCard(Tr("Choose what each device can do", "Zugriff je Gerät festlegen"));
-            card.Children.Add(new TextBlock { Text = Tr("Enable handoff here and on Android under Continue. Existing pairing and phone features stay unchanged.", "Aktiviere die Übergabe hier und auf Android unter Fortsetzen. Die bisherige Kopplung bleibt erhalten."), TextWrapping = TextWrapping.Wrap });
-            ActionButton(card, L.T("settings"), () => { _showAccess = true; RenderContinue(); return Task.CompletedTask; });
+            var card = ContinueCard(Tr("On your phone", "Auf deinem Handy"));
+            ContinueNote(card, host.Devices.GetDevices().Count == 0
+                ? Tr("Add your phone first. What is open on it then appears here.", "Füge zuerst dein Handy hinzu. Was dort offen ist, erscheint dann hier.")
+                : Tr("Nothing is shared yet. Turn on “Share what is open” here and under Continue on your phone.", "Es wird noch nichts geteilt. Schalte „Teilen, was offen ist“ hier und auf dem Handy unter Fortsetzen ein."));
+            if (host.Devices.GetDevices().Count > 0)
+                ActionButton(card, L.T("continue_access"), () => { _showAccess = true; RenderContinue(); return Task.CompletedTask; });
         }
         foreach (var phone in phones)
         {
             void ActivityRows(IEnumerable<Activity> items, bool incoming)
             {
-                var card = ContinueCard((incoming ? Tr("From ", "Von ") : Tr("Send to ", "Senden an ")) + phone.Name);
+                var card = ContinueCard(incoming ? Tr("On ", "Auf ") + phone.Name : Tr("On this PC", "Auf diesem PC"));
                 foreach (var activity in items)
                 {
-                    var row = new WrapPanel { Margin = new Thickness(0,2,0,6) };
-                    card.Children.Add(row);
-                    row.Children.Add(new TextBlock { Text = activity.Title, Width = 260, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = activity.Title, VerticalAlignment = VerticalAlignment.Center });
                     var from = incoming ? phone.DeviceId : coordinator.LocalDeviceId;
                     var to = incoming ? coordinator.LocalDeviceId : phone.DeviceId;
                     Task Send(HandoffChoice? choice, string mode = HandoffModes.Auto) => incoming
@@ -250,34 +311,44 @@ public partial class MainWindow
                         : coordinator.SendAsync(to, activity.Id, mode, choice);
                     var choices = coordinator.Options(activity, from, to);
                     var saved = coordinator.Remembered(activity, from, to);
-                    var picker = new ComboBox { MinWidth = 120, DisplayMemberPath = "Label", ItemsSource = choices, SelectedItem = saved ?? choices.FirstOrDefault() };
-                    if (choices.Count > 1) row.Children.Add(picker);
-                    ActionButton(row, incoming ? L.T("continue_title") : Tr("Send", "Senden"), () =>
-                        Send(picker.SelectedItem is HandoffChoice chosen ? chosen with { Remember = true } : saved));
+                    var picker = new ComboBox { MinWidth = 130, Margin = new Thickness(0, 0, 8, 0), DisplayMemberPath = "Label", ItemsSource = choices, SelectedItem = saved ?? choices.FirstOrDefault() };
+                    System.Windows.Automation.AutomationProperties.SetName(picker, Tr("Open with", "Öffnen mit"));
+                    var right = new List<UIElement>();
+                    if (choices.Count > 1) right.Add(picker);
                     if (incoming || HandoffCoordinator.CanStream(activity) && host.Allows(phone.DeviceId, Access.Stream))
-                        ActionButton(row, incoming ? Tr("Mirror", "Spiegeln") : "Stream", () => Send(null, HandoffModes.Stream));
+                        right.Add(MakeButton(incoming ? Tr("Show phone screen", "Handybildschirm zeigen") : Tr("Show on phone", "Auf dem Handy zeigen"), () => Send(null, HandoffModes.Stream), "SubtleButton"));
+                    right.Add(MakeButton(incoming ? Tr("Continue here", "Hier fortsetzen") : Tr("Continue on phone", "Auf dem Handy fortsetzen"), () =>
+                        Send(picker.SelectedItem is HandoffChoice chosen ? chosen with { Remember = true } : saved)));
+                    ContinueRow(card, activity.Title, null, [.. right]);
                 }
+
+                if (card.Children.Count == 0)
+                    ContinueNote(card, incoming ? Tr("Nothing open that this PC can continue.", "Nichts offen, was dieser PC fortsetzen kann.")
+                        : Tr("Nothing open that your phone can continue.", "Nichts offen, was dein Handy fortsetzen kann."));
             }
             ActivityRows(phone.Activities, true);
             ActivityRows(coordinator.LocalActivities, false);
         }
         if (host.WindowStreams.IsStreaming)
-            ActionButton(ContinueContent, Tr("Stop streaming", "Stream beenden"), () => { host.WindowStreams.StopAll(); return Task.CompletedTask; });
-        var history = ContinueCard(Tr("Recent handoffs", "Letzte Übergaben"));
-        foreach (var record in coordinator.History.Recent)
+            ContinueRow(ContinueCard(Tr("Showing on your phone", "Wird auf dem Handy gezeigt")), Tr("A window of this PC", "Ein Fenster dieses PCs"), null,
+                MakeButton(Tr("Stop", "Beenden"), () => { host.WindowStreams.StopAll(); return Task.CompletedTask; }));
+        if (coordinator.History.Recent.Any())
         {
-            var row = new WrapPanel();
-            history.Children.Add(row);
-            row.Children.Add(new TextBlock { Text = record.Event.Title + " · " + record.Outcome, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
-            var recovery = coordinator.Recovery(record);
-            if (recovery.Retry) ActionButton(row, Tr("Retry", "Wiederholen"), async () =>
+            var history = ContinueCard(Tr("Recent", "Zuletzt"));
+            foreach (var record in coordinator.History.Recent)
             {
-                if (!record.Event.Unconfirmed || MessageBox.Show(this, Tr("It may have opened already. Retry?", "Möglicherweise bereits geöffnet. Erneut versuchen?"), "Pairly", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                    await coordinator.RecoverAsync(record.Event.RequestId);
-            });
-            if (recovery.Stream) ActionButton(row, Tr("Stream instead", "Stattdessen streamen"), () => coordinator.RecoverAsync(record.Event.RequestId, true));
+                var recovery = coordinator.Recovery(record);
+                var right = new List<UIElement>();
+                if (recovery.Stream) right.Add(MakeButton(Tr("Show its window instead", "Stattdessen das Fenster zeigen"), () => coordinator.RecoverAsync(record.Event.RequestId, true), "SubtleButton"));
+                if (recovery.Retry) right.Add(MakeButton(Tr("Try again", "Erneut versuchen"), async () =>
+                {
+                    if (!record.Event.Unconfirmed || await ConfirmAsync("Pairly", Tr("It may have opened already. Try again?", "Es wurde möglicherweise schon geöffnet. Erneut versuchen?"), Tr("Try again", "Erneut versuchen")))
+                        await coordinator.RecoverAsync(record.Event.RequestId);
+                }));
+                ContinueRow(history, record.Event.Title, OutcomeText(record), [.. right]);
+            }
+            ContinueContent.Children.Add(MakeButton(Tr("Clear on all devices", "Auf allen Geräten löschen"), () => { coordinator.History.Clear(); RenderContinue(); return Task.CompletedTask; }, "TextLinkButton"));
         }
-        ActionButton(history, Tr("Clear history on all devices", "Verlauf auf allen Geräten löschen"), () => { coordinator.History.Clear(); RenderContinue(); return Task.CompletedTask; });
     }
 
     private void RenderContinueSettings(ContinuityRuntime runtime)
@@ -289,66 +360,99 @@ public partial class MainWindow
             var id = device.DeviceId;
             var name = host.DeviceNames.Get(id) ?? device.DisplayName;
             var card = ContinueCard(name);
-            foreach (var (permission, label) in new[] {
-                (Access.Handoff, Tr("Share activities, open apps and links", "Aktivitäten teilen, Apps und Links öffnen")),
-                (Access.History, Tr("Share handoff history", "Übergabeverlauf teilen")),
-                (Access.Remote, Tr("Control PC input, apps and media", "Eingabe, Apps und Medien steuern")),
-                (Access.Stream, Tr("Stream and control PC windows", "PC-Fenster streamen und steuern")),
-                (Access.Library, Tr("Watch recordings and edit player highlights", "Aufnahmen ansehen und Highlights bearbeiten")),
-                (Access.SignIn, Tr("Offer Windows sign-in over Remote Desktop (NLA)", "Windows-Anmeldung über Remotedesktop anbieten (NLA)")),
-                (Access.Desktop, Tr("Show full desktop with PC control", "Gesamten Desktop mit PC-Steuerung anzeigen")),
-                (Access.Audio, Tr("Stream audio in either direction", "Audio in beide Richtungen übertragen")),
-                (Access.Power, Tr("Lock, sleep and shut down PC", "PC sperren, Energiesparmodus und Herunterfahren")),
-                (Access.Folders, Tr("Read shared PC folders", "Freigegebene Ordner lesen")),
-                (Access.Wake, Tr("Wake PC and use wake relays", "PC über Netzwerk wecken")),
-                (Access.Hotspot, Tr("Request phone hotspot", "Hotspot anfordern")) })
-                Toggle(card, label, host.Allows(id, permission), on => host.Grant(id, on ? host.Granted(id) | permission : host.Granted(id) & ~permission));
+            void Allow(Panel panel, Access permission, string label, string detail) =>
+                Toggle(panel, label, detail, host.Allows(id, permission), on => host.Grant(id, on ? host.Granted(id) | permission : host.Granted(id) & ~permission));
+            Allow(card, Access.Handoff, Tr("Share what is open", "Teilen, was offen ist"),
+                Tr("Links, media and apps can be continued on the other device.", "Links, Medien und Apps lassen sich auf dem anderen Gerät fortsetzen."));
+            Allow(card, Access.Remote, Tr("Use the phone as a remote", "Handy als Fernbedienung"),
+                Tr("Mouse, keyboard, media keys and starting apps on this PC.", "Maus, Tastatur, Medientasten und Apps an diesem PC starten."));
+            Allow(card, Access.Desktop, Tr("Show and control the whole desktop", "Ganzen Desktop zeigen und steuern"),
+                Tr("Everything on this screen becomes visible on the phone.", "Alles auf diesem Bildschirm wird auf dem Handy sichtbar."));
+            Allow(card, Access.Stream, Tr("Show and control single windows", "Einzelne Fenster zeigen und steuern"),
+                Tr("The phone picks one window of this PC.", "Das Handy wählt ein Fenster dieses PCs."));
+            Allow(card, Access.Audio, Tr("Play sound on the other device", "Ton auf dem anderen Gerät abspielen"),
+                Tr("Phone sound on this PC and PC sound on the phone.", "Handyton an diesem PC und PC-Ton auf dem Handy."));
+            Allow(card, Access.Folders, Tr("Read shared folders", "Freigegebene Ordner lesen"),
+                Tr("Only the folders listed below, and nothing in them can be changed.", "Nur die Ordner unten, und darin lässt sich nichts ändern."));
+            Allow(card, Access.Power, Tr("Lock, sleep and turn off", "Sperren, Energie sparen und ausschalten"),
+                Tr("The phone can turn this PC off.", "Das Handy kann diesen PC ausschalten."));
+            var more = ContinueMore(card, Tr("More", "Mehr"));
+            Allow(more, Access.History, Tr("Share the history", "Verlauf teilen"),
+                Tr("Both devices show what was continued lately.", "Beide Geräte zeigen, was zuletzt fortgesetzt wurde."));
+            Allow(more, Access.Library, Tr("Watch recordings", "Aufnahmen ansehen"),
+                Tr("Recordings of the player on this PC, and their highlights.", "Aufnahmen des Players auf diesem PC und ihre Highlights."));
+            Allow(more, Access.SignIn, Tr("Sign in to Windows from the phone", "Vom Handy bei Windows anmelden"),
+                Tr("Uses Remote Desktop, which has to be on in Windows.", "Nutzt Remotedesktop. Das muss in Windows eingeschaltet sein."));
+            Allow(more, Access.Wake, Tr("Wake this PC", "Diesen PC aufwecken"),
+                Tr("Over your network, also through another paired device.", "Über dein Netzwerk, auch mit Hilfe eines anderen gekoppelten Geräts."));
+            Allow(more, Access.Hotspot, Tr("Ask for the phone's hotspot", "Hotspot des Handys anfordern"),
+                Tr("This PC can use the phone's internet when it has none.", "Dieser PC kann das Internet des Handys nutzen, wenn er keins hat."));
             if (host.Coordinator is { } endpoint)
-                Toggle(card, Tr("Share public IP for discovery via ", "Öffentliche IP zur Suche teilen über ") + endpoint.Host,
+                Toggle(more, Tr("Find each other over the internet", "Einander über das Internet finden"),
+                    Tr("Shares this PC's public address through ", "Teilt die öffentliche Adresse dieses PCs über ") + endpoint.Host + ".",
                     host.Allows(id, Access.Discovery), on => host.Grant(id, on ? host.Granted(id) | Access.Discovery : host.Granted(id) & ~Access.Discovery));
-            var buttons = new WrapPanel();
+            var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
             card.Children.Add(buttons);
             ActionButton(buttons, Tr("Rename", "Umbenennen"), async () =>
             {
                 if (await PromptAsync(Tr("Device name", "Gerätename"), name, "OK") is { } updated) host.DeviceNames.Set(id, updated);
                 RenderContinue();
             });
-            ActionButton(buttons, options.DefaultPhone == id ? Tr("Default phone", "Standardgerät") : Tr("Make default", "Als Standard festlegen"),
-                () => { options.DefaultPhone = id; host.Save(); runtime.PublishDevicesToBrowsers(); RenderContinue(); return Task.CompletedTask; });
-            if (host.Allows(id, Access.Hotspot)) ActionButton(buttons, "Hotspot", async () =>
+            if (options.DefaultPhone != id && host.Devices.GetDevices().Count > 1)
+                ActionButton(buttons, Tr("Use as default phone", "Als Standardhandy verwenden"),
+                    () => { options.DefaultPhone = id; host.Save(); runtime.PublishDevicesToBrowsers(); RenderContinue(); return Task.CompletedTask; });
+            if (host.Allows(id, Access.Hotspot)) ActionButton(buttons, Tr("Join hotspot", "Mit Hotspot verbinden"), async () =>
             {
                 var profile = await PromptAsync(Tr("Saved Wi-Fi profile", "Gespeichertes WLAN-Profil"), name, "OK");
-                if (profile == null || !HotspotJoin.SavedNetworks().Contains(profile)) return;
+                if (profile == null) return;
+                if (!HotspotJoin.SavedNetworks().Contains(profile))
+                {
+                    ContinueStatus.Text = Tr("Windows has no saved Wi-Fi with that name.", "Windows kennt kein gespeichertes WLAN mit diesem Namen.");
+                    return;
+                }
                 if (await host.SendAsync(id, MessageTypes.HotspotOpen, new { }))
-                    ContinueStatus.Text = await HotspotJoin.JoinAsync(profile, TimeSpan.FromSeconds(45), _cts.Token) ? "Connected" : "Hotspot unavailable";
+                    ContinueStatus.Text = await HotspotJoin.JoinAsync(profile, TimeSpan.FromSeconds(45), _cts.Token)
+                        ? L.T("connected") : Tr("The hotspot did not appear.", "Der Hotspot ist nicht erschienen.");
             });
         }
-        var general = ContinueCard(L.T("settings"));
-        Toggle(general, Tr("Allow browser extension", "Browser-Erweiterung erlauben"), options.Browser, on => { options.Browser = on; if (!on) runtime.Browser.DisconnectAll(); });
-        ActionButton(general, Tr("Open extension folder", "Erweiterungsordner öffnen"), () => { StartShell(Path.Combine(AppContext.BaseDirectory, "browser-extension")); return Task.CompletedTask; });
-        foreach (var item in runtime.Browser.Approvals!.Approved)
-            ActionButton(general, Tr("Remove ", "Entfernen: ") + item.Browser, () => { runtime.Browser.Approvals.Revoke(item.Id); runtime.Browser.DisconnectAll(); RenderContinue(); return Task.CompletedTask; });
-        Toggle(general, Tr("Look up media titles on YouTube and Cinemeta", "Medientitel bei YouTube und Cinemeta suchen"), options.Lookups, on => options.Lookups = on);
-        Toggle(general, Tr("Offer to continue on return", "Beim Zurückkehren Fortsetzen anbieten"), options.Suggestions, on => options.Suggestions = on);
-        Toggle(general, Tr("Bluetooth proximity suggestions", "Vorschläge über Bluetooth-Nähe"), options.Nearby, on => { options.Nearby = on; if (on) runtime.Nearby.Start(); else runtime.Nearby.Dispose(); });
-        Toggle(general, Tr("Copy verification codes locally", "Bestätigungscodes lokal kopieren"), options.CopyCodes, on => options.CopyCodes = on);
-        Toggle(general, Tr("Open received media and PDFs", "Empfangene Medien und PDFs öffnen"), options.AutoOpen, on => options.AutoOpen = on);
-        Toggle(general, Tr("Also play streamed apps on PC speakers", "Übertragene Apps auch am PC wiedergeben"), options.PlayOnBoth, on => options.PlayOnBoth = on);
-        Toggle(general, Tr("Stream window audio", "Fensterton übertragen"), options.StreamAudio, on => options.StreamAudio = on);
-        general.Children.Add(new TextBlock { Text = Tr("Stream quality", "Streamingqualität"), Margin = new Thickness(0,6,0,4) });
-        var quality = new ComboBox { ItemsSource = Enum.GetValues<StreamQuality>(), SelectedItem = options.Quality };
-        quality.SelectionChanged += (_, _) => { options.Quality = (StreamQuality)quality.SelectedItem; host.Save(); };
-        general.Children.Add(quality);
-        Toggle(general, Tr("Global shortcuts", "Globale Tastenkürzel"), options.Hotkeys, on => { options.Hotkeys = on; RegisterContinueKeys(); });
+
+        var folders = ContinueCard(Tr("Shared folders", "Freigegebene Ordner"));
+        foreach (var path in options.Folders)
+            ContinueRow(folders, path, null, MakeButton(Tr("Remove", "Entfernen"), () => { options.Folders = options.Folders.Where(x => x != path).ToArray(); host.Save(); RenderContinue(); return Task.CompletedTask; }, "SubtleButton"));
+        ContinueRow(folders, options.Folders.Length == 0 ? Tr("No folder is shared.", "Kein Ordner ist freigegeben.") : Tr("Phones can read these, not change them.", "Handys können sie lesen, aber nicht ändern."), null,
+            MakeButton(Tr("Add folder", "Ordner hinzufügen"), () =>
+            {
+                var choose = new Microsoft.Win32.OpenFolderDialog();
+                if (choose.ShowDialog(this) == true)
+                {
+                    options.Folders = options.Folders.Append(choose.FolderName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    host.Save();
+                    RenderContinue();
+                }
+                return Task.CompletedTask;
+            }));
+
+        var suggestions = ContinueCard(Tr("Suggestions and shortcuts", "Vorschläge und Tastenkürzel"));
+        Toggle(suggestions, Tr("Offer to continue when you come back", "Beim Zurückkehren Fortsetzen anbieten"),
+            Tr("A Windows notification with what was open on your phone.", "Eine Windows-Benachrichtigung mit dem, was auf dem Handy offen war."), options.Suggestions, on => options.Suggestions = on);
+        Toggle(suggestions, Tr("Suggest when the phone is nearby", "Vorschlagen, wenn das Handy in der Nähe ist"),
+            Tr("Uses Bluetooth on this PC.", "Nutzt Bluetooth an diesem PC."), options.Nearby, on => { options.Nearby = on; if (on) runtime.Nearby.Start(); else runtime.Nearby.Dispose(); });
+        Toggle(suggestions, Tr("Copy one-time codes by themselves", "Einmalcodes automatisch kopieren"),
+            Tr("From new phone notifications. They stay out of the clipboard history.", "Aus neuen Benachrichtigungen des Handys. Sie landen nicht im Zwischenablageverlauf."), options.CopyCodes, on => options.CopyCodes = on);
+        Toggle(suggestions, Tr("Open received files", "Empfangene Dateien öffnen"),
+            Tr("Pictures, videos, music and PDFs open as soon as they arrive.", "Bilder, Videos, Musik und PDFs öffnen sich, sobald sie ankommen."), options.AutoOpen, on => options.AutoOpen = on);
+        Toggle(suggestions, Tr("Shortcuts in every app", "Tastenkürzel in jeder App"),
+            Tr("Click a shortcut below and press new keys to change it.", "Klicke unten auf ein Kürzel und drücke neue Tasten, um es zu ändern."), options.Hotkeys, on => { options.Hotkeys = on; RegisterContinueKeys(); });
         foreach (var action in Enum.GetValues<HotkeyAction>())
         {
             var label = action switch
             {
-                HotkeyAction.SendToPhone => Tr("Send to phone", "An Handy senden"),
+                HotkeyAction.SendToPhone => Tr("Continue on phone", "Auf dem Handy fortsetzen"),
                 HotkeyAction.ContinueHere => Tr("Continue here", "Hier fortsetzen"),
-                _ => Tr("Choose activity", "Aktivität auswählen")
+                _ => Tr("Open the Continue page", "Seite „Fortsetzen“ öffnen")
             };
-            var key = ActionButton(general, label + " · " + Shortcut(action), () => Task.CompletedTask);
+            var key = MakeButton(Shortcut(action).ToString() ?? string.Empty, () => Task.CompletedTask);
+            System.Windows.Automation.AutomationProperties.SetName(key, label + ": " + key.Content);
             key.PreviewKeyDown += (_, e) =>
             {
                 if (Hotkey.FromKeyEvent(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers) is not { } next) return;
@@ -356,25 +460,47 @@ public partial class MainWindow
                 options.Shortcuts[action.ToString()] = next.Packed;
                 host.Save();
                 RegisterContinueKeys();
-                key.Content = label + " · " + next;
+                key.Content = next.ToString();
             };
+            ContinueRow(suggestions, label, null, key);
         }
-        var folders = ContinueCard(Tr("Read-only shared folders", "Schreibgeschützte Freigaben"));
-        ActionButton(folders, Tr("Add folder", "Ordner hinzufügen"), () =>
-        {
-            var choose = new Microsoft.Win32.OpenFolderDialog();
-            if (choose.ShowDialog(this) == true)
-            {
-                options.Folders = options.Folders.Append(choose.FolderName).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-                host.Save();
-                RenderContinue();
-            }
-            return Task.CompletedTask;
-        });
-        foreach (var path in options.Folders)
-            ActionButton(folders, Tr("Remove ", "Entfernen: ") + path, () => { options.Folders = options.Folders.Where(x => x != path).ToArray(); host.Save(); RenderContinue(); return Task.CompletedTask; });
+
+        var streaming = ContinueCard(Tr("PC windows on the phone", "PC-Fenster auf dem Handy"));
+        var quality = new ComboBox { MinWidth = 150, ItemsSource = Enum.GetValues<StreamQuality>().Select(QualityText).ToArray(), SelectedIndex = Array.IndexOf(Enum.GetValues<StreamQuality>(), options.Quality) };
+        System.Windows.Automation.AutomationProperties.SetName(quality, Tr("Picture quality", "Bildqualität"));
+        quality.SelectionChanged += (_, _) => { if (quality.SelectedIndex >= 0) { options.Quality = Enum.GetValues<StreamQuality>()[quality.SelectedIndex]; host.Save(); } };
+        ContinueRow(streaming, Tr("Picture quality", "Bildqualität"), Tr("Lower it when the picture stutters.", "Senke sie, wenn das Bild ruckelt."), quality);
+        Toggle(streaming, Tr("Send the window's sound", "Ton des Fensters übertragen"), null, options.StreamAudio, on => options.StreamAudio = on);
+        Toggle(streaming, Tr("Keep playing on this PC too", "Auch an diesem PC weiter abspielen"), null, options.PlayOnBoth, on => options.PlayOnBoth = on);
+
+        var browser = ContinueCard("Browser");
+        Toggle(browser, Tr("Connect the browser extension", "Browser-Erweiterung verbinden"),
+            Tr("Needed to continue a page or video at the same spot.", "Nötig, um eine Seite oder ein Video an derselben Stelle fortzusetzen."), options.Browser, on => { options.Browser = on; if (!on) runtime.Browser.DisconnectAll(); });
+        foreach (var item in runtime.Browser.Approvals!.Approved)
+            ContinueRow(browser, item.Browser, Tr("Allowed", "Erlaubt"), MakeButton(Tr("Remove", "Entfernen"), () => { runtime.Browser.Approvals.Revoke(item.Id); runtime.Browser.DisconnectAll(); RenderContinue(); return Task.CompletedTask; }, "SubtleButton"));
+        Toggle(browser, Tr("Look up titles online", "Titel online nachschlagen"),
+            Tr("Sends the title of a film or video to YouTube and Cinemeta to find it in the other app.", "Sendet den Titel eines Films oder Videos an YouTube und Cinemeta, um ihn in der anderen App zu finden."), options.Lookups, on => options.Lookups = on);
+        ContinueRow(browser, Tr("Files of the extension", "Dateien der Erweiterung"), Tr("Load this folder in your browser under Extensions, developer mode.", "Lade diesen Ordner im Browser unter Erweiterungen, Entwicklermodus."),
+            MakeButton(L.T("open_folder"), () => { StartShell(Path.Combine(AppContext.BaseDirectory, "browser-extension")); return Task.CompletedTask; }));
         foreach (var app in runtime.Apps.Preferences)
-            ActionButton(general, Tr("Forget choice for ", "Auswahl vergessen für ") + app.SourceName, () => { runtime.Apps.Forget(app.Key); RenderContinue(); return Task.CompletedTask; });
-        ActionButton(ContinueContent, L.T("continue_title"), () => { _showAccess = false; RenderContinue(); return Task.CompletedTask; });
+            ContinueRow(browser, app.SourceName, Tr("Always opens with the same app", "Öffnet sich immer mit derselben App"), MakeButton(Tr("Forget", "Vergessen"), () => { runtime.Apps.Forget(app.Key); RenderContinue(); return Task.CompletedTask; }, "SubtleButton"));
     }
+
+    private static string OutcomeText(HandoffRecord record) => record.Event.Unconfirmed
+        ? Tr("Not confirmed by the other device", "Vom anderen Gerät nicht bestätigt")
+        : record.Event.Status switch
+        {
+            HandoffStatus.Opened => Tr("Continued", "Fortgesetzt"),
+            HandoffStatus.Fallback => Tr("Opened, but not at the exact spot", "Geöffnet, aber nicht an der genauen Stelle"),
+            HandoffStatus.Failed => Tr("Did not open", "Wurde nicht geöffnet"),
+            _ => record.Outcome
+        };
+
+    private static string QualityText(StreamQuality quality) => quality switch
+    {
+        StreamQuality.Auto => Tr("Automatic", "Automatisch"),
+        StreamQuality.High => Tr("Sharp", "Scharf"),
+        StreamQuality.DataSaver => Tr("Save data", "Daten sparen"),
+        _ => Tr("Fast reaction", "Schnelle Reaktion")
+    };
 }

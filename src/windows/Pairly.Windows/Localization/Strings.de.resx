@@ -64,7 +64,7 @@
   <data name="photo_copy_failed" xml:space="preserve"><value>Das Foto konnte nicht kopiert werden. Prüfe, ob das Handy verbunden ist.</value></data>
   <data name="drop_to_send" xml:space="preserve"><value>Loslassen, um an {0} zu senden</value></data>
   <data name="drop_to_send_detail" xml:space="preserve"><value>Die Dateien landen im Download-Ordner des Handys.</value></data>
-  <data name="ring_phone" xml:space="preserve"><value>Handy klingeln lassen</value></data>
+  <data name="ring_phone" xml:space="preserve"><value>Klingeln lassen</value></data>
   <data name="ring_stop" xml:space="preserve"><value>Klingeln stoppen</value></data>
   <data name="ring_started" xml:space="preserve"><value>{0} klingelt. Nach einer Minute hört es auf.</value></data>
   <data name="ring_stopped" xml:space="preserve"><value>Klingeln gestoppt.</value></data>
@@ -168,8 +168,8 @@
   <data name="decline" xml:space="preserve"><value>Ablehnen</value></data>
   <data name="delete" xml:space="preserve"><value>Löschen</value></data>
   <data name="delete_failed" xml:space="preserve"><value>Löschen fehlgeschlagen: {0}</value></data>
-  <data name="desktop_socket_connected" xml:space="preserve"><value>Desktop-Verbindung steht.</value></data>
-  <data name="desktop_socket_reconnecting" xml:space="preserve"><value>Desktop-Verbindung wird neu aufgebaut.</value></data>
+  <data name="desktop_socket_connected" xml:space="preserve"><value>Alles funktioniert.</value></data>
+  <data name="desktop_socket_reconnecting" xml:space="preserve"><value>Dieses Fenster verbindet sich gerade neu.</value></data>
   <data name="details" xml:space="preserve"><value>Details</value></data>
   <data name="development_build_automatic_updates_are_off" xml:space="preserve"><value>Entwicklungsversion: automatische Updates sind aus.</value></data>
   <data name="device" xml:space="preserve"><value>Gerät</value></data>
@@ -235,8 +235,8 @@
   <data name="hide_muted_apps" xml:space="preserve"><value>Stummgeschaltete Apps ausblenden</value></data>
   <data name="higher_is_sharper_but_needs_a_faster_network" xml:space="preserve"><value>Höher ist schärfer, braucht aber ein schnelleres Netzwerk.</value></data>
   <data name="home" xml:space="preserve"><value>Start</value></data>
-  <data name="host_link_is_not_currently_connected" xml:space="preserve"><value>Die Verbindung zum Dienst besteht gerade nicht.</value></data>
-  <data name="host_link_live_for" xml:space="preserve"><value>Verbindung zum Dienst seit {0}. {1}</value></data>
+  <data name="host_link_is_not_currently_connected" xml:space="preserve"><value>Pairly ist gerade nicht für Handys bereit.</value></data>
+  <data name="host_link_live_for" xml:space="preserve"><value>Pairly läuft seit {0} ohne Unterbrechung. {1}</value></data>
   <data name="how_do_i_add_another_phone" xml:space="preserve"><value>Wie füge ich ein weiteres Handy hinzu?</value></data>
   <data name="hr_ago" xml:space="preserve"><value>vor {0} Std.</value></data>
   <data name="image" xml:space="preserve"><value>Bild</value></data>
@@ -267,7 +267,7 @@
   <data name="less" xml:space="preserve"><value>Weniger</value></data>
   <data name="light" xml:space="preserve"><value>Hell</value></data>
   <data name="light_dark_or_the_same_as_windows" xml:space="preserve"><value>Hell, dunkel oder wie Windows.</value></data>
-  <data name="link_health" xml:space="preserve"><value>Verbindungszustand</value></data>
+  <data name="link_health" xml:space="preserve"><value>Dieser PC</value></data>
   <data name="live" xml:space="preserve"><value>Live</value></data>
   <data name="loading_apps_from" xml:space="preserve"><value>Apps von {0} werden geladen …</value></data>
   <data name="low_battery_warning" xml:space="preserve"><value>Akku fast leer</value></data>
@@ -420,7 +420,7 @@
   <data name="read_pc_clipboard" xml:space="preserve"><value>PC-Zwischenablage lesen</value></data>
   <data name="recent_apps" xml:space="preserve"><value>Zuletzt verwendete Apps</value></data>
   <data name="recent_transport_events" xml:space="preserve"><value>Letzte Verbindungsereignisse</value></data>
-  <data name="reconnect_s_since_the_phone_app_started" xml:space="preserve"><value>{0} Neuverbindung(en) seit dem Start der Handy-App.</value></data>
+  <data name="reconnect_s_since_the_phone_app_started" xml:space="preserve"><value> Neu verbunden seit dem Start der Handy-App: {0}-mal.</value></data>
   <data name="reconnecting" xml:space="preserve"><value>Verbinde neu</value></data>
   <data name="refresh" xml:space="preserve"><value>Aktualisieren</value></data>
   <data name="refresh_apps" xml:space="preserve"><value>Apps aktualisieren</value></data>
@@ -504,7 +504,7 @@
   <data name="show_notifications_again_from_every_app_you" xml:space="preserve"><value>Benachrichtigungen aller Apps, die du auf diesem PC stummgeschaltet hast, wieder anzeigen.</value></data>
   <data name="showing_of_photo_s" xml:space="preserve"><value>{0} von {1} Fotos werden angezeigt.</value></data>
   <data name="silence" xml:space="preserve"><value>Stumm</value></data>
-  <data name="skipped_folder_s" xml:space="preserve"><value> {0} Ordner übersprungen.</value></data>
+  <data name="skipped_folder_s" xml:space="preserve"><value> Übersprungene Ordner: {0}.</value></data>
   <data name="small" xml:space="preserve"><value>Klein</value></data>
   <data name="sms_permission" xml:space="preserve"><value>SMS-Berechtigung: {0}.</value></data>
   <data name="sms_send_failed" xml:space="preserve"><value>SMS konnte nicht gesendet werden: {0}. {1}</value></data>
@@ -550,14 +550,14 @@
   <data name="this_phone_could_not_be_forgotten_try_again" xml:space="preserve"><value>Dieses Handy konnte nicht vergessen werden. Versuche es erneut.</value></data>
   <data name="to_your_phone_s_downloads" xml:space="preserve"><value>In die Downloads deines Handys</value></data>
   <data name="today" xml:space="preserve"><value>Heute</value></data>
-  <data name="tour_actions_body" xml:space="preserve"><value>Öffne den Bildschirm deines Handys, sende Dateien und synchronisiere mit einem Klick.</value></data>
-  <data name="tour_actions_title" xml:space="preserve"><value>Schnellaktionen</value></data>
+  <data name="tour_actions_body" xml:space="preserve"><value>Öffne den Bildschirm deines Handys, sende Dateien, lass es klingeln oder höre seinen Ton an diesem PC.</value></data>
+  <data name="tour_actions_title" xml:space="preserve"><value>Handybildschirm und Dateien</value></data>
   <data name="tour_counter" xml:space="preserve"><value>{0} von {1}</value></data>
   <data name="tour_help_body" xml:space="preserve"><value>In den Einstellungen änderst du Design und Sprache. Die Hilfe beantwortet häufige Fragen und spielt diese Tour erneut ab.</value></data>
   <data name="tour_help_title" xml:space="preserve"><value>Hilfe und Einstellungen</value></data>
   <data name="tour_notifications_body" xml:space="preserve"><value>Hier erscheinen die Benachrichtigungen deines Handys. Beantworte oder schließe sie direkt am PC.</value></data>
   <data name="tour_notifications_title" xml:space="preserve"><value>Benachrichtigungen</value></data>
-  <data name="tour_pages_body" xml:space="preserve"><value>Nachrichten, Fotos, Dateien, Apps und Benachrichtigungen von deinem Handy.</value></data>
+  <data name="tour_pages_body" xml:space="preserve"><value>Fortsetzen, Nachrichten, Benachrichtigungen, Fotos, Dateien, Anrufe und Apps. Eine Zahl zeigt, was neu ist.</value></data>
   <data name="tour_pages_title" xml:space="preserve"><value>Alles an einem Ort</value></data>
   <data name="tour_phone_body" xml:space="preserve"><value>Hier wechselst du zwischen Handys, siehst den Akkustand und fügst weitere Handys hinzu.</value></data>
   <data name="tour_phone_title" xml:space="preserve"><value>Dein Handy</value></data>
@@ -567,7 +567,7 @@
   <data name="trust_storage_status_unavailable" xml:space="preserve"><value>Status des Gerätespeichers nicht verfügbar.</value></data>
   <data name="trust_store_repair_could_not_find_a_usable_b" xml:space="preserve"><value>Für die Reparatur wurde keine brauchbare Sicherung gefunden.</value></data>
   <data name="trust_store_repaired_from_backup" xml:space="preserve"><value>Gerätespeicher aus der Sicherung repariert.</value></data>
-  <data name="trusted_device_s" xml:space="preserve"><value>{0} vertrauenswürdige(s) Gerät(e), {1}, {2}.</value></data>
+  <data name="trusted_device_s" xml:space="preserve"><value>Vertrauenswürdige Geräte: {0}, {1}, {2}.</value></data>
   <data name="trusted_device_storage" xml:space="preserve"><value>Speicher für vertrauenswürdige Geräte</value></data>
   <data name="try_again" xml:space="preserve"><value>Erneut versuchen</value></data>
   <data name="type_or_paste_text_to_send_to_your_phones" xml:space="preserve"><value>Text eingeben oder einfügen, um ihn an deine Handys zu senden</value></data>
@@ -619,7 +619,7 @@
   <data name="devices_status_summary" xml:space="preserve"><value>{0} online · {1} verbinden neu · {2} offline</value></data>
   <data name="charging" xml:space="preserve"><value>lädt</value></data>
   <data name="power_mode_on" xml:space="preserve"><value>Power-Modus</value></data>
-  <data name="power_mode_paused" xml:space="preserve"><value>Power-Modus pausiert</value></data>
+  <data name="power_mode_paused" xml:space="preserve"><value>Power-Modus läuft nicht</value></data>
   <data name="power_mode_problem" xml:space="preserve"><value>Power-Modus funktioniert nicht</value></data>
   <data name="power_mode_tooltip" xml:space="preserve"><value>Shizuku läuft auf dem Handy: Das Spiegeln startet ohne Nachfrage und das Handy bekommt echte Touch- und Tasteneingaben. Pausiert: Öffne auf dem Handy Shizuku und tippe auf Start.</value></data>
   <data name="pairing_done_all_set" xml:space="preserve"><value>Ab jetzt verbindet es sich von selbst, und alles ist eingeschaltet.</value></data>
@@ -679,4 +679,70 @@
   <data name="files_phone_offline" xml:space="preserve"><value>Dein Smartphone ist nicht verbunden. Die Dateien erscheinen hier, sobald es wieder da ist.</value></data>
   <data name="continue_title" xml:space="preserve"><value>Fortsetzen</value></data>
   <data name="data_saver" xml:space="preserve"><value>Datensparmodus</value></data>
+  <data name="search_everything" xml:space="preserve"><value>Nachrichten, Dateien und Apps suchen</value></data>
+  <data name="search_nothing_found" xml:space="preserve"><value>Nichts gefunden</value></data>
+  <data name="search_results" xml:space="preserve"><value>Suchergebnisse</value></data>
+  <data name="search_kind_message" xml:space="preserve"><value>Nachricht</value></data>
+  <data name="search_kind_file" xml:space="preserve"><value>Datei</value></data>
+  <data name="search_kind_app" xml:space="preserve"><value>App</value></data>
+  <data name="transfers" xml:space="preserve"><value>Übertragungen</value></data>
+  <data name="transfers_clear" xml:space="preserve"><value>Fertige entfernen</value></data>
+  <data name="transfer_to_phone" xml:space="preserve"><value>Zum Handy</value></data>
+  <data name="transfer_from_phone" xml:space="preserve"><value>Vom Handy</value></data>
+  <data name="transfer_running" xml:space="preserve"><value>{0} %</value></data>
+  <data name="transfer_waiting" xml:space="preserve"><value>Wartet</value></data>
+  <data name="transfer_done" xml:space="preserve"><value>Fertig</value></data>
+  <data name="transfer_cancelled" xml:space="preserve"><value>Abgebrochen</value></data>
+  <data name="transfer_failed" xml:space="preserve"><value>Fehlgeschlagen: {0}</value></data>
+  <data name="transfer_cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="transfer_retry" xml:space="preserve"><value>Erneut versuchen</value></data>
+  <data name="transfer_show" xml:space="preserve"><value>Anzeigen</value></data>
+  <data name="home_connect_step1" xml:space="preserve"><value>Installiere Pairly auf deinem Android-Handy.</value></data>
+  <data name="home_connect_step2" xml:space="preserve"><value>Scanne den Code auf diesem PC oder tippe ihn ein.</value></data>
+  <data name="audio_allow" xml:space="preserve"><value>Audio von diesem Handy erlauben</value></data>
+  <data name="audio_not_allowed" xml:space="preserve"><value>Dieses Handy darf seinen Ton noch nicht auf diesem PC abspielen.</value></data>
+  <data name="phone_screen_ready" xml:space="preserve"><value>Sieh und bediene dein Handy in einem Fenster.</value></data>
+  <data name="phone_screen_offline" xml:space="preserve"><value>Verfügbar, sobald dein Handy verbunden ist.</value></data>
+  <data name="copy_code" xml:space="preserve"><value>{0} kopieren</value></data>
+  <data name="code_copied" xml:space="preserve"><value>Code kopiert</value></data>
+  <data name="content_hidden" xml:space="preserve"><value>Inhalt verborgen</value></data>
+  <data name="delete_folder_question" xml:space="preserve"><value>Den Ordner „{0}“ mit seinem gesamten Inhalt vom Handy löschen?</value></data>
+  <data name="call_declined" xml:space="preserve"><value>Abgelehnt</value></data>
+  <data name="files_no_phone_title" xml:space="preserve"><value>Kein Handy verbunden</value></data>
+  <data name="files_no_phone_body" xml:space="preserve"><value>Füge dein Handy hinzu, um hier seine Ordner zu öffnen und Dateien in beide Richtungen zu verschieben.</value></data>
+  <data name="files_modified" xml:space="preserve"><value>Geändert</value></data>
+  <data name="files_size" xml:space="preserve"><value>Größe</value></data>
+  <data name="continue_access" xml:space="preserve"><value>Was jedes Handy darf</value></data>
+  <data name="action_show" xml:space="preserve"><value>Anzeigen</value></data>
+  <data name="help_whats_new" xml:space="preserve"><value>Neuigkeiten</value></data>
+  <data name="help_whats_new_body" xml:space="preserve"><value>Was sich in dieser Version geändert hat.</value></data>
+  <data name="whats_new_unavailable" xml:space="preserve"><value>Die Hinweise zu dieser Version konnten nicht geladen werden.</value></data>
+  <data name="connection_check" xml:space="preserve"><value>Verbindung</value></data>
+  <data name="connection_check_title" xml:space="preserve"><value>Verbindung prüfen</value></data>
+  <data name="connection_check_body" xml:space="preserve"><value>Sucht nach dem, was ein Handy meist daran hindert, diesen PC zu erreichen.</value></data>
+  <data name="connection_check_run" xml:space="preserve"><value>Jetzt prüfen</value></data>
+  <data name="check_host_ok" xml:space="preserve"><value>Pairly wartet auf Handys.</value></data>
+  <data name="check_host_bad" xml:space="preserve"><value>Pairly wartet nicht auf Port {0}. Vielleicht nutzt ihn ein anderes Programm. Starte Pairly neu.</value></data>
+  <data name="check_address_ok" xml:space="preserve"><value>Dieser PC ist in deinem Netzwerk: {0}</value></data>
+  <data name="check_address_bad" xml:space="preserve"><value>Dieser PC hat keine Netzwerkadresse. Verbinde ihn mit deinem WLAN oder Router.</value></data>
+  <data name="check_network_ok" xml:space="preserve"><value>Windows behandelt dieses Netzwerk als privat.</value></data>
+  <data name="check_network_bad" xml:space="preserve"><value>Windows behandelt dieses Netzwerk als öffentlich und blockiert Handys möglicherweise. Stelle es auf Privat, wenn es dein eigenes ist.</value></data>
+  <data name="check_network_open" xml:space="preserve"><value>Netzwerkeinstellungen</value></data>
+  <data name="check_firewall_ok" xml:space="preserve"><value>Die Windows-Firewall lässt Pairly durch.</value></data>
+  <data name="check_firewall_bad" xml:space="preserve"><value>In der Windows-Firewall blockiert eine Regel Pairly.</value></data>
+  <data name="check_firewall_unknown" xml:space="preserve"><value>Die Windows-Firewall hat keine Regel für Pairly. Wenn dein Handy sich nicht verbindet, erlaube Pairly dort.</value></data>
+  <data name="check_firewall_open" xml:space="preserve"><value>Firewall-Einstellungen</value></data>
+  <data name="check_phone_ok" xml:space="preserve"><value>{0} ist verbunden.</value></data>
+  <data name="check_phone_bad" xml:space="preserve"><value>{0} ist nicht verbunden. Öffne dort Pairly und nutze dasselbe WLAN wie dieser PC.</value></data>
+  <data name="mirror_view_only" xml:space="preserve"><value>Nur ansehen</value></data>
+  <data name="mirror_view_only_hint" xml:space="preserve"><value>Klicks und Tasten brauchen dein OK am Handy: Öffne dort Pairly, dann Einstellungen, Handyfunktionen, Fernsteuerung.</value></data>
+  <data name="frame_rate_body" xml:space="preserve"><value>Wie flüssig Bewegungen aussehen. 60 fps brauchen eine gute Verbindung.</value></data>
+  <data name="status_phone_connected" xml:space="preserve"><value>{0} ist verbunden.</value></data>
+  <data name="status_phone_reconnecting" xml:space="preserve"><value>{0} verbindet sich wieder.</value></data>
+  <data name="status_phone_offline" xml:space="preserve"><value>{0} ist offline.</value></data>
+  <data name="status_phones_connected" xml:space="preserve"><value>{0} von {1} Handys verbunden.</value></data>
+  <data name="diagnostics_intro" xml:space="preserve"><value>Hilft herauszufinden, warum eine Verbindung abbricht. Du brauchst diese Seite nur bei Problemen oder für einen Fehlerbericht.</value></data>
+  <data name="diagnostics_details" xml:space="preserve"><value>Technisches Protokoll</value></data>
+  <data name="copy_log" xml:space="preserve"><value>Protokoll kopieren</value></data>
+  <data name="log_copied" xml:space="preserve"><value>Protokoll kopiert</value></data>
 </root>

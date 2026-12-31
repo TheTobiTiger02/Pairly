@@ -266,7 +266,7 @@ public partial class MainWindow
             device.Permissions.TryGetValue(key, out var state);
             var on = state is "granted" or "ready";
             allOn &= on || key == "powerMode";
-            var row = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 4, 16, 4) };
+            var row = new DockPanel { Margin = new Thickness(0, 4, 16, 4) };
             row.Children.Add(new TextBlock
             {
                 Text = on ? "\uE73E" : "\uE711",
@@ -279,6 +279,8 @@ public partial class MainWindow
             row.Children.Add(new TextBlock
             {
                 Text = L.T(label),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.None,
                 Foreground = (System.Windows.Media.Brush)FindResource(on ? "TextPrimaryBrush" : "TextSecondaryBrush")
             });
             AutomationProperties.SetName(row, $"{L.T(label)}: {L.T(on ? "permission_allowed" : "permission_off")}");

@@ -168,8 +168,8 @@
   <data name="decline" xml:space="preserve"><value>Decline</value></data>
   <data name="delete" xml:space="preserve"><value>Delete</value></data>
   <data name="delete_failed" xml:space="preserve"><value>Delete failed: {0}</value></data>
-  <data name="desktop_socket_connected" xml:space="preserve"><value>Desktop socket connected.</value></data>
-  <data name="desktop_socket_reconnecting" xml:space="preserve"><value>Desktop socket reconnecting.</value></data>
+  <data name="desktop_socket_connected" xml:space="preserve"><value>Everything is working.</value></data>
+  <data name="desktop_socket_reconnecting" xml:space="preserve"><value>This window is reconnecting to it.</value></data>
   <data name="details" xml:space="preserve"><value>Details</value></data>
   <data name="development_build_automatic_updates_are_off" xml:space="preserve"><value>Development build: automatic updates are off.</value></data>
   <data name="device" xml:space="preserve"><value>Device</value></data>
@@ -235,8 +235,8 @@
   <data name="hide_muted_apps" xml:space="preserve"><value>Hide muted apps</value></data>
   <data name="higher_is_sharper_but_needs_a_faster_network" xml:space="preserve"><value>Higher is sharper but needs a faster network.</value></data>
   <data name="home" xml:space="preserve"><value>Home</value></data>
-  <data name="host_link_is_not_currently_connected" xml:space="preserve"><value>Host link is not currently connected.</value></data>
-  <data name="host_link_live_for" xml:space="preserve"><value>Host link live for {0}. {1}</value></data>
+  <data name="host_link_is_not_currently_connected" xml:space="preserve"><value>Pairly is not ready for phones at the moment.</value></data>
+  <data name="host_link_live_for" xml:space="preserve"><value>Pairly has been running without interruption for {0}. {1}</value></data>
   <data name="how_do_i_add_another_phone" xml:space="preserve"><value>How do I add another phone?</value></data>
   <data name="hr_ago" xml:space="preserve"><value>{0} hr ago</value></data>
   <data name="image" xml:space="preserve"><value>Image</value></data>
@@ -267,7 +267,7 @@
   <data name="less" xml:space="preserve"><value>Less</value></data>
   <data name="light" xml:space="preserve"><value>Light</value></data>
   <data name="light_dark_or_the_same_as_windows" xml:space="preserve"><value>Light, dark, or the same as Windows.</value></data>
-  <data name="link_health" xml:space="preserve"><value>Link health</value></data>
+  <data name="link_health" xml:space="preserve"><value>This PC</value></data>
   <data name="live" xml:space="preserve"><value>Live</value></data>
   <data name="loading_apps_from" xml:space="preserve"><value>Loading apps from {0}...</value></data>
   <data name="low_battery_warning" xml:space="preserve"><value>Low Battery warning</value></data>
@@ -392,7 +392,7 @@
   <data name="photos" xml:space="preserve"><value>Photos</value></data>
   <data name="photos_and_files" xml:space="preserve"><value>Photos and files</value></data>
   <data name="photos_permission_granted_no_photo_metadata" xml:space="preserve"><value>Photos permission granted. No photo metadata from this device yet.</value></data>
-  <data name="photos_permission_granted_showing_of_photo_s" xml:space="preserve"><value>Photos permission granted. Showing {0} of {1} photo(s).</value></data>
+  <data name="photos_permission_granted_showing_of_photo_s" xml:space="preserve"><value>Showing {0} of {1} photos.</value></data>
   <data name="photos_permission_open_the_android_app_and_g" xml:space="preserve"><value>Photos permission: {0}. Open the Android app and grant Photos, then refresh phone data.</value></data>
   <data name="pick_a_conversation" xml:space="preserve"><value>Pick a conversation</value></data>
   <data name="pick_a_phone_from_the_phone_card_or_add_one" xml:space="preserve"><value>Pick a phone from the phone card, or add one below.</value></data>
@@ -420,7 +420,7 @@
   <data name="read_pc_clipboard" xml:space="preserve"><value>Read PC clipboard</value></data>
   <data name="recent_apps" xml:space="preserve"><value>Recent apps</value></data>
   <data name="recent_transport_events" xml:space="preserve"><value>Recent transport events</value></data>
-  <data name="reconnect_s_since_the_phone_app_started" xml:space="preserve"><value>{0} reconnect(s) since the phone app started.</value></data>
+  <data name="reconnect_s_since_the_phone_app_started" xml:space="preserve"><value> Reconnects since the phone app started: {0}.</value></data>
   <data name="reconnecting" xml:space="preserve"><value>Reconnecting</value></data>
   <data name="refresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="refresh_apps" xml:space="preserve"><value>Refresh apps</value></data>
@@ -444,7 +444,7 @@
   <data name="save" xml:space="preserve"><value>Save</value></data>
   <data name="save_selected_pairly_photos" xml:space="preserve"><value>Save selected Pairly photos</value></data>
   <data name="save_to_pc" xml:space="preserve"><value>Save to PC...</value></data>
-  <data name="saved_of_selected_photo_s_to" xml:space="preserve"><value>Saved {0} of {1} selected photo(s) to {2}.</value></data>
+  <data name="saved_of_selected_photo_s_to" xml:space="preserve"><value>Saved {0} of {1} photos to {2}.</value></data>
   <data name="saved_to" xml:space="preserve"><value>Saved to {0}</value></data>
   <data name="scan_with_pairly" xml:space="preserve"><value>Scan with Pairly</value></data>
   <data name="screen" xml:space="preserve"><value>Screen</value></data>
@@ -502,9 +502,9 @@
   <data name="shared_clipboard" xml:space="preserve"><value>Shared clipboard</value></data>
   <data name="sharpness" xml:space="preserve"><value>Sharpness</value></data>
   <data name="show_notifications_again_from_every_app_you" xml:space="preserve"><value>Show notifications again from every app you muted on this PC.</value></data>
-  <data name="showing_of_photo_s" xml:space="preserve"><value>Showing {0} of {1} photo(s).</value></data>
+  <data name="showing_of_photo_s" xml:space="preserve"><value>Showing {0} of {1} photos.</value></data>
   <data name="silence" xml:space="preserve"><value>Silence</value></data>
-  <data name="skipped_folder_s" xml:space="preserve"><value> Skipped {0} folder(s).</value></data>
+  <data name="skipped_folder_s" xml:space="preserve"><value> Folders skipped: {0}.</value></data>
   <data name="small" xml:space="preserve"><value>Small</value></data>
   <data name="sms_permission" xml:space="preserve"><value>SMS permission: {0}.</value></data>
   <data name="sms_send_failed" xml:space="preserve"><value>SMS send failed: {0}. {1}</value></data>
@@ -550,14 +550,14 @@
   <data name="this_phone_could_not_be_forgotten_try_again" xml:space="preserve"><value>This phone could not be forgotten. Try again.</value></data>
   <data name="to_your_phone_s_downloads" xml:space="preserve"><value>To your phone's Downloads</value></data>
   <data name="today" xml:space="preserve"><value>Today</value></data>
-  <data name="tour_actions_body" xml:space="preserve"><value>Open your phone's screen, send files and sync with one click.</value></data>
-  <data name="tour_actions_title" xml:space="preserve"><value>Quick actions</value></data>
+  <data name="tour_actions_body" xml:space="preserve"><value>Open your phone's screen, send files, ring your phone or hear its sound on this PC.</value></data>
+  <data name="tour_actions_title" xml:space="preserve"><value>Phone screen and files</value></data>
   <data name="tour_counter" xml:space="preserve"><value>{0} of {1}</value></data>
   <data name="tour_help_body" xml:space="preserve"><value>Change the theme and language in Settings. Help answers common questions and replays this tour.</value></data>
   <data name="tour_help_title" xml:space="preserve"><value>Help and settings</value></data>
   <data name="tour_notifications_body" xml:space="preserve"><value>Your phone's notifications appear here. Reply or dismiss them right from your PC.</value></data>
   <data name="tour_notifications_title" xml:space="preserve"><value>Notifications</value></data>
-  <data name="tour_pages_body" xml:space="preserve"><value>Messages, photos, files, apps and notifications from your phone.</value></data>
+  <data name="tour_pages_body" xml:space="preserve"><value>Continue, messages, notifications, photos, files, calls and apps. A number shows what is new.</value></data>
   <data name="tour_pages_title" xml:space="preserve"><value>Everything in one place</value></data>
   <data name="tour_phone_body" xml:space="preserve"><value>Switch between phones, check the battery and add another phone here.</value></data>
   <data name="tour_phone_title" xml:space="preserve"><value>Your phone</value></data>
@@ -567,7 +567,7 @@
   <data name="trust_storage_status_unavailable" xml:space="preserve"><value>Trust storage status unavailable.</value></data>
   <data name="trust_store_repair_could_not_find_a_usable_b" xml:space="preserve"><value>Trust store repair could not find a usable backup.</value></data>
   <data name="trust_store_repaired_from_backup" xml:space="preserve"><value>Trust store repaired from backup.</value></data>
-  <data name="trusted_device_s" xml:space="preserve"><value>{0} trusted device(s), {1}, {2}.</value></data>
+  <data name="trusted_device_s" xml:space="preserve"><value>Trusted devices: {0}, {1}, {2}.</value></data>
   <data name="trusted_device_storage" xml:space="preserve"><value>Trusted-device storage</value></data>
   <data name="try_again" xml:space="preserve"><value>Try again</value></data>
   <data name="type_or_paste_text_to_send_to_your_phones" xml:space="preserve"><value>Type or paste text to send to your phones</value></data>
@@ -619,7 +619,7 @@
   <data name="devices_status_summary" xml:space="preserve"><value>{0} online · {1} reconnecting · {2} offline</value></data>
   <data name="charging" xml:space="preserve"><value>charging</value></data>
   <data name="power_mode_on" xml:space="preserve"><value>Power mode</value></data>
-  <data name="power_mode_paused" xml:space="preserve"><value>Power mode paused</value></data>
+  <data name="power_mode_paused" xml:space="preserve"><value>Power mode is not running</value></data>
   <data name="power_mode_problem" xml:space="preserve"><value>Power mode not working</value></data>
   <data name="power_mode_tooltip" xml:space="preserve"><value>Shizuku runs on the phone: mirroring starts without asking and the phone gets real touch and keys. Paused: open Shizuku on the phone and tap Start.</value></data>
   <data name="pairing_done_all_set" xml:space="preserve"><value>From now on it connects by itself, and everything is switched on.</value></data>
@@ -679,4 +679,70 @@
   <data name="files_phone_offline" xml:space="preserve"><value>Your phone is not connected. Its files show up here when it is back.</value></data>
   <data name="continue_title" xml:space="preserve"><value>Continue</value></data>
   <data name="data_saver" xml:space="preserve"><value>Data Saver</value></data>
+  <data name="search_everything" xml:space="preserve"><value>Search messages, files and apps</value></data>
+  <data name="search_nothing_found" xml:space="preserve"><value>Nothing found</value></data>
+  <data name="search_results" xml:space="preserve"><value>Search results</value></data>
+  <data name="search_kind_message" xml:space="preserve"><value>Message</value></data>
+  <data name="search_kind_file" xml:space="preserve"><value>File</value></data>
+  <data name="search_kind_app" xml:space="preserve"><value>App</value></data>
+  <data name="transfers" xml:space="preserve"><value>Transfers</value></data>
+  <data name="transfers_clear" xml:space="preserve"><value>Clear finished</value></data>
+  <data name="transfer_to_phone" xml:space="preserve"><value>To your phone</value></data>
+  <data name="transfer_from_phone" xml:space="preserve"><value>From your phone</value></data>
+  <data name="transfer_running" xml:space="preserve"><value>{0} %</value></data>
+  <data name="transfer_waiting" xml:space="preserve"><value>Waiting</value></data>
+  <data name="transfer_done" xml:space="preserve"><value>Done</value></data>
+  <data name="transfer_cancelled" xml:space="preserve"><value>Cancelled</value></data>
+  <data name="transfer_failed" xml:space="preserve"><value>Failed: {0}</value></data>
+  <data name="transfer_cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="transfer_retry" xml:space="preserve"><value>Try again</value></data>
+  <data name="transfer_show" xml:space="preserve"><value>Show</value></data>
+  <data name="home_connect_step1" xml:space="preserve"><value>Install Pairly on your Android phone.</value></data>
+  <data name="home_connect_step2" xml:space="preserve"><value>Scan the code this PC shows, or type it in.</value></data>
+  <data name="audio_allow" xml:space="preserve"><value>Allow audio from this phone</value></data>
+  <data name="audio_not_allowed" xml:space="preserve"><value>This phone may not play its sound on this PC yet.</value></data>
+  <data name="phone_screen_ready" xml:space="preserve"><value>See and use your phone in a window.</value></data>
+  <data name="phone_screen_offline" xml:space="preserve"><value>Available once your phone is connected.</value></data>
+  <data name="copy_code" xml:space="preserve"><value>Copy {0}</value></data>
+  <data name="code_copied" xml:space="preserve"><value>Code copied</value></data>
+  <data name="content_hidden" xml:space="preserve"><value>Content hidden</value></data>
+  <data name="delete_folder_question" xml:space="preserve"><value>Delete the folder "{0}" and everything in it from the phone?</value></data>
+  <data name="call_declined" xml:space="preserve"><value>Declined</value></data>
+  <data name="files_no_phone_title" xml:space="preserve"><value>No phone linked</value></data>
+  <data name="files_no_phone_body" xml:space="preserve"><value>Add your phone to browse its folders here and move files both ways.</value></data>
+  <data name="files_modified" xml:space="preserve"><value>Modified</value></data>
+  <data name="files_size" xml:space="preserve"><value>Size</value></data>
+  <data name="continue_access" xml:space="preserve"><value>What each phone may do</value></data>
+  <data name="action_show" xml:space="preserve"><value>Show</value></data>
+  <data name="help_whats_new" xml:space="preserve"><value>What's new</value></data>
+  <data name="help_whats_new_body" xml:space="preserve"><value>What changed in this version.</value></data>
+  <data name="whats_new_unavailable" xml:space="preserve"><value>The notes for this version could not be loaded.</value></data>
+  <data name="connection_check" xml:space="preserve"><value>Connection</value></data>
+  <data name="connection_check_title" xml:space="preserve"><value>Check the connection</value></data>
+  <data name="connection_check_body" xml:space="preserve"><value>Looks for what usually keeps a phone from reaching this PC.</value></data>
+  <data name="connection_check_run" xml:space="preserve"><value>Check now</value></data>
+  <data name="check_host_ok" xml:space="preserve"><value>Pairly is listening for phones.</value></data>
+  <data name="check_host_bad" xml:space="preserve"><value>Pairly is not listening on port {0}. Another program may be using it. Restart Pairly.</value></data>
+  <data name="check_address_ok" xml:space="preserve"><value>This PC is on your network: {0}</value></data>
+  <data name="check_address_bad" xml:space="preserve"><value>This PC has no network address. Connect it to your Wi-Fi or router.</value></data>
+  <data name="check_network_ok" xml:space="preserve"><value>Windows treats this network as private.</value></data>
+  <data name="check_network_bad" xml:space="preserve"><value>Windows treats this network as public and may block phones. Set it to Private if it is your own.</value></data>
+  <data name="check_network_open" xml:space="preserve"><value>Network settings</value></data>
+  <data name="check_firewall_ok" xml:space="preserve"><value>The Windows firewall lets Pairly through.</value></data>
+  <data name="check_firewall_bad" xml:space="preserve"><value>The Windows firewall has a rule that blocks Pairly.</value></data>
+  <data name="check_firewall_unknown" xml:space="preserve"><value>The Windows firewall has no rule for Pairly. If your phone cannot connect, allow Pairly there.</value></data>
+  <data name="check_firewall_open" xml:space="preserve"><value>Firewall settings</value></data>
+  <data name="check_phone_ok" xml:space="preserve"><value>{0} is connected.</value></data>
+  <data name="check_phone_bad" xml:space="preserve"><value>{0} is not connected. Open Pairly on it and use the same Wi-Fi as this PC.</value></data>
+  <data name="mirror_view_only" xml:space="preserve"><value>View only</value></data>
+  <data name="mirror_view_only_hint" xml:space="preserve"><value>Clicks and keys need your OK on the phone: open Pairly there, then Settings, Phone features, Remote control.</value></data>
+  <data name="frame_rate_body" xml:space="preserve"><value>How smooth motion looks. 60 fps needs a good connection.</value></data>
+  <data name="status_phone_connected" xml:space="preserve"><value>{0} is connected.</value></data>
+  <data name="status_phone_reconnecting" xml:space="preserve"><value>{0} is reconnecting.</value></data>
+  <data name="status_phone_offline" xml:space="preserve"><value>{0} is offline.</value></data>
+  <data name="status_phones_connected" xml:space="preserve"><value>{0} of {1} phones connected.</value></data>
+  <data name="diagnostics_intro" xml:space="preserve"><value>For finding out why a connection drops. You only need this page when something is wrong or for a bug report.</value></data>
+  <data name="diagnostics_details" xml:space="preserve"><value>Technical log</value></data>
+  <data name="copy_log" xml:space="preserve"><value>Copy log</value></data>
+  <data name="log_copied" xml:space="preserve"><value>Log copied</value></data>
 </root>

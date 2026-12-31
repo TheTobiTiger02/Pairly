@@ -34,6 +34,15 @@ internal sealed class DesktopPreferences
     /// <summary>"System" (the Windows accent) or one of the named accents in ThemeManager.Accents.</summary>
     public string? Accent { get; set; }
 
+    /// <summary>2 once the accent follows Windows by default; files from before carry the old default.</summary>
+    public int Look { get; set; }
+
+    /// <summary>Conversations opened or answered on this PC, and up to when they were read.</summary>
+    public Dictionary<string, DateTimeOffset> ReadThreads { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Notifications posted after this are new to the user of this PC.</summary>
+    public DateTimeOffset NotificationsSeenAt { get; set; } = DateTimeOffset.UtcNow;
+
     /// <summary>"" follows Windows; "en" or "de".</summary>
     public string Language { get; set; } = string.Empty;
 
@@ -51,7 +60,7 @@ internal sealed class DesktopPreferences
         {
             if (!File.Exists(SettingsPath))
             {
-                return new DesktopPreferences();
+                return new DesktopPreferences { Accent = "System", Look = 2 };
             }
 
             var preferences = JsonSerializer.Deserialize<DesktopPreferences>(File.ReadAllText(SettingsPath));
@@ -66,12 +75,18 @@ internal sealed class DesktopPreferences
             {
                 "Aurora" => "Indigo",
                 "Daybreak" => "Coral",
-                _ => "Violet"
+                _ => "System"
             };
             preferences.Style = null;
+            if (preferences.Look < 2)
+            {
+                // Violet was the default nobody had to choose; any other accent was a choice.
+                if (string.Equals(preferences.Accent, "Violet", StringComparison.OrdinalIgnoreCase)) preferences.Accent = "System";
+                preferences.Look = 2;
+            }
             if (!ThemeManager.Accents.Contains(preferences.Accent, StringComparer.OrdinalIgnoreCase))
             {
-                preferences.Accent = "Violet";
+                preferences.Accent = "System";
             }
 
             preferences.MutedNotificationPackages = new HashSet<string>(
@@ -87,6 +102,9 @@ internal sealed class DesktopPreferences
 
     public void Save()
     {
+        // Rendering screenshots tries every setting; none of that is the user's choice.
+        if (App.ScreenshotDirectory is not null) return;
+
         try
         {
             var directory = Path.GetDirectoryName(SettingsPath)!;

@@ -8,9 +8,8 @@ using Brushes = System.Windows.Media.Brushes;
 namespace Pairly.Windows;
 
 /// <summary>
-/// Gives a window a native frame that follows the app's light/dark theme, rounded corners, and
-/// the theme's own ground color. No Mica: it tints the window with the wallpaper, which hides the
-/// ground the design is built on.
+/// Gives a window a native frame that follows the app's light/dark theme, rounded corners and, on
+/// Windows 11, the Mica ground. Elsewhere, and in high contrast, the ground is a solid color.
 /// </summary>
 internal static class WindowBackdrop
 {
@@ -18,6 +17,7 @@ internal static class WindowBackdrop
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwaSystemBackdropType = 38;
     private const int DwmsbtNone = 1;
+    private const int DwmsbtMainWindow = 2;
     private const int DwmwcpDoNotRound = 1;
     private const int DwmwcpRound = 2;
 
@@ -70,7 +70,7 @@ internal static class WindowBackdrop
             return;
         }
 
-        // The opaque ground covers the system's caption buttons, so CaptionButtons draws its own.
+        // The page covers the system's caption buttons, so CaptionButtons draws its own.
         if (!frameOnly && WindowChrome.GetWindowChrome(window) is { UseAeroCaptionButtons: true } chrome)
         {
             var updated = (WindowChrome)chrome.Clone();
@@ -87,12 +87,22 @@ internal static class WindowBackdrop
             return;
         }
 
+        // DWM itself falls back to a solid color while transparency effects are off.
+        var mica = Environment.OSVersion.Version.Build >= SystemBackdropMinimumBuild && !ThemeManager.IsHighContrast;
         if (Environment.OSVersion.Version.Build >= SystemBackdropMinimumBuild)
         {
-            var backdrop = DwmsbtNone;
+            var backdrop = mica ? DwmsbtMainWindow : DwmsbtNone;
             DwmSetWindowAttribute(handle, DwmwaSystemBackdropType, ref backdrop, sizeof(int));
         }
 
-        window.SetResourceReference(Window.BackgroundProperty, "SolidBackgroundBrush");
+        if (mica && source.CompositionTarget is { } target)
+        {
+            target.BackgroundColor = Colors.Transparent;
+            window.Background = Brushes.Transparent;
+        }
+        else
+        {
+            window.SetResourceReference(Window.BackgroundProperty, "SolidBackgroundBrush");
+        }
     }
 }

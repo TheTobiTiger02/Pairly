@@ -49,7 +49,7 @@
     <SolidColorBrush x:Key="MediaBrush" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="AccentElevationBorderBrush" Color="{DynamicResource {x:Static SystemColors.HighlightTextColorKey}}" />
-    <SolidColorBrush x:Key="HeroBrush" Color="{x:Static SystemColors.WindowColor}" />
     <SolidColorBrush x:Key="NavSelectedBrush" Color="{x:Static SystemColors.HighlightColor}" />
     <SolidColorBrush x:Key="NavSelectedTextBrush" Color="{x:Static SystemColors.HighlightTextColor}" />
+    <SolidColorBrush x:Key="AvatarBrush" Color="{DynamicResource {x:Static SystemColors.ControlColorKey}}" />
 </ResourceDictionary>

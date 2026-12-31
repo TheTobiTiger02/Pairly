@@ -12,6 +12,14 @@ public static class Fluent
     public static readonly DependencyProperty IconProperty = DependencyProperty.RegisterAttached(
         "Icon", typeof(string), typeof(Fluent), new FrameworkPropertyMetadata(string.Empty));
 
+    /// <summary>A short count shown on the control, such as unread messages; empty hides it.</summary>
+    public static readonly DependencyProperty BadgeProperty = DependencyProperty.RegisterAttached(
+        "Badge", typeof(string), typeof(Fluent), new FrameworkPropertyMetadata(string.Empty));
+
+    public static string GetBadge(DependencyObject element) => (string)element.GetValue(BadgeProperty);
+
+    public static void SetBadge(DependencyObject element, string value) => element.SetValue(BadgeProperty, value);
+
     public static string GetPlaceholder(DependencyObject element) => (string)element.GetValue(PlaceholderProperty);
 
     public static void SetPlaceholder(DependencyObject element, string value) => element.SetValue(PlaceholderProperty, value);

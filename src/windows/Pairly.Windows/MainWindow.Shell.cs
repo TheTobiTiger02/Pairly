@@ -68,6 +68,26 @@ public partial class MainWindow
         {
             StartupRegistrationStatusText.Text = _startupStatus();
         }
+
+        // Counts, dates and headings made in code: made again in the new language.
+        foreach (var device in _devices) device.Relocalize();
+        foreach (var thread in _smsThreads) thread.Relocalize();
+        foreach (var notification in _notifications) notification.Relocalize();
+        foreach (var transfer in _transfers) transfer.Changed();
+        ReconcilePhotos(_allPhotos.ToArray());
+        ApplyPhotoFilters();
+        UpdateHomeMessages();
+        UpdateHomeLatest();
+        ApplyNotificationFilters(updateAppFilter: true);
+        FilterSmsThreads();
+        FilterStorageItems();
+        UpdateBreadcrumbs(_currentStoragePath);
+        UpdatePhoneAudio();
+        StatusText.Text = DevicesStatusText();
+        _ = LoadSmsMessagesAsync(SmsThreadsList.SelectedItem as SmsThreadViewModel);
+        if (_calls.Count > 0) _ = LoadCallsAsync(force: true);
+        if (MainTabs.SelectedIndex == 9) RenderContinue();
+        if (_refreshTimer.IsEnabled) _ = RefreshFromHostAsync(showErrors: false);
     }
 
     private Func<string>? _updateStatus;
@@ -127,6 +147,12 @@ public partial class MainWindow
 
     private void HelpReplaySetup_Click(object sender, RoutedEventArgs e) => ShowPairingPanel(PairingStep.Welcome, onboarding: true);
 
+    /// <summary>The notes again, for whoever closed them too soon.</summary>
+    private async void HelpWhatsNew_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await ShowWhatsNewAsync(CurrentVersion())) ShowToast(L.T("whats_new_unavailable"), success: false);
+    }
+
     private void HelpDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         SelectPage(SettingsTabIndex);
@@ -162,7 +188,7 @@ public partial class MainWindow
         var dark = ThemeManager.IsDark;
         _syncingChoices = true;
         AccentPickerPanel.Children.Clear();
-        var current = _preferences.Accent ?? "Violet";
+        var current = _preferences.Accent ?? "System";
         foreach (var accent in ThemeManager.Accents)
         {
             var selected = string.Equals(accent, current, StringComparison.OrdinalIgnoreCase);
@@ -278,16 +304,8 @@ public partial class MainWindow
         var version = CurrentVersion();
         if (version is not null && !string.Equals(_preferences.LastSeenVersion, version, StringComparison.Ordinal))
         {
-            var notes = await ReleaseNotes.FetchAsync(version);
-            if (notes is { Count: > 0 })
+            if (await ShowWhatsNewAsync(version))
             {
-                WhatsNewTitle.Text = L.F("whats_new_title", version);
-                WhatsNewList.ItemsSource = notes;
-                WhatsNewOverlay.Visibility = Visibility.Visible;
-                if (Motion.Enabled)
-                {
-                    WhatsNewOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
-                }
                 return; // The tour, if still due, follows when this closes.
             }
             _preferences.LastSeenVersion = version;
@@ -298,6 +316,20 @@ public partial class MainWindow
         {
             StartTour();
         }
+    }
+
+    private async Task<bool> ShowWhatsNewAsync(string? version)
+    {
+        if (version is null || await ReleaseNotes.FetchAsync(version) is not { Count: > 0 } notes) return false;
+        WhatsNewTitle.Text = L.F("whats_new_title", version);
+        WhatsNewList.ItemsSource = notes;
+        WhatsNewOverlay.Visibility = Visibility.Visible;
+        if (Motion.Enabled)
+        {
+            WhatsNewOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        }
+
+        return true;
     }
 
     private void WhatsNewClose_Click(object sender, RoutedEventArgs e)

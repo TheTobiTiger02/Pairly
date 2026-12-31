@@ -4,7 +4,7 @@
         xmlns:l="clr-namespace:Pairly.Windows.Localization"
         xmlns:controls="clr-namespace:Pairly.Windows.Controls"
         xmlns:mirror="clr-namespace:Pairly.Windows.Mirror"
-        Title="{l:Loc phone_screen}" Height="44" Width="400">
+        Title="{l:Loc phone_screen}" SizeToContent="Height" Width="400">
     <mirror:MirrorOverlayWindow.Resources>
         <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
             <Setter Property="Width" Value="34" />
@@ -23,7 +23,8 @@
     </mirror:MirrorOverlayWindow.Resources>
 
     <!-- Corner radius matches the Windows 11 window corners it sits in. -->
-    <Border x:Name="BarBorder" CornerRadius="8,8,0,0" BorderThickness="0,0,0,1"
+    <StackPanel>
+    <Border x:Name="BarBorder" Height="44" CornerRadius="8,8,0,0" BorderThickness="0,0,0,1"
             BorderBrush="{DynamicResource FlyoutStrokeBrush}" Background="{DynamicResource FlyoutBrush}">
         <Grid Margin="10,0,6,0">
             <Grid.ColumnDefinitions>
@@ -73,4 +74,16 @@
             </Popup>
         </Grid>
     </Border>
+    <!-- Clicks do nothing on a phone that has not allowed control, so say why and where to change it. -->
+    <Border x:Name="ControlHint" Visibility="Collapsed" Margin="10,8" Padding="12,9" CornerRadius="{DynamicResource CardRadius}" BorderThickness="1"
+            Background="{DynamicResource FlyoutBrush}" BorderBrush="{DynamicResource FlyoutStrokeBrush}">
+        <DockPanel>
+            <TextBlock Text="&#xE946;" Style="{StaticResource IconGlyph}" FontSize="15" Margin="0,1,10,0" VerticalAlignment="Top" />
+            <StackPanel>
+                <TextBlock Text="{l:Loc mirror_view_only}" FontWeight="SemiBold" />
+                <TextBlock Text="{l:Loc mirror_view_only_hint}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2,0,0" />
+            </StackPanel>
+        </DockPanel>
+    </Border>
+    </StackPanel>
 </mirror:MirrorOverlayWindow>
