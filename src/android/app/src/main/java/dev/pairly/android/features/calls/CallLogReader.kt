@@ -20,7 +20,7 @@ object CallLogReader {
     /** The newest calls first. `error` is "permission" when Pairly may not read the call log. */
     fun response(context: Context, requestId: String, limit: Int = 100): JSONObject {
         val result = JSONObject().put("requestId", requestId)
-        if (!granted(context, Manifest.permission.READ_CALL_LOG)) {
+        if (!dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.Calls) || !granted(context, Manifest.permission.READ_CALL_LOG)) {
             return result.put("entries", JSONArray()).put("error", "permission")
         }
         val entries = JSONArray()
@@ -47,9 +47,10 @@ object CallLogReader {
         return result.put("entries", entries)
     }
 
-    private fun kind(type: Int): String = when (type) {
+    internal fun kind(type: Int): String = when (type) {
         CallLog.Calls.OUTGOING_TYPE -> "outgoing"
-        CallLog.Calls.MISSED_TYPE, CallLog.Calls.REJECTED_TYPE, CallLog.Calls.BLOCKED_TYPE -> "missed"
+        CallLog.Calls.MISSED_TYPE, CallLog.Calls.BLOCKED_TYPE -> "missed"
+        CallLog.Calls.REJECTED_TYPE -> "declined"
         else -> "incoming"
     }
 
@@ -60,7 +61,7 @@ object CallLogReader {
     fun dial(context: Context, number: String): String? {
         val cleaned = number.filter { it.isDigit() || it in "+*#" }
         if (cleaned.isEmpty()) return "That is not a phone number."
-        if (!granted(context, Manifest.permission.CALL_PHONE)) return "permission"
+        if (!dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.Calls) || !granted(context, Manifest.permission.CALL_PHONE)) return "permission"
         return try {
             context.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", cleaned, null), Bundle())
             null

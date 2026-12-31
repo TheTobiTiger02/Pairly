@@ -3,26 +3,19 @@ package dev.pairly.android.ui.onboarding
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.ui.res.pluralStringResource
-import dev.pairly.android.ui.features.PowerBenefits
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,9 +36,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -53,6 +48,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,14 +65,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import dev.pairly.android.ui.navigation.Motion
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,12 +88,13 @@ import dev.pairly.android.ui.components.PairlyBackground
 import dev.pairly.android.ui.components.PairlyCard
 import dev.pairly.android.ui.components.PrimaryButton
 import dev.pairly.android.ui.components.QuietButton
+import dev.pairly.android.ui.components.SecondaryButton
 import dev.pairly.android.ui.features.Feature
-import dev.pairly.android.ui.features.FeatureHeader
-import dev.pairly.android.ui.features.FeatureSetupActions
 import dev.pairly.android.ui.features.FeatureSetupContent
-import dev.pairly.android.ui.features.isBlockedByAndroid
+import dev.pairly.android.ui.features.PowerBenefits
 import dev.pairly.android.ui.features.ShizukuGuide
+import dev.pairly.android.ui.features.isBlockedByAndroid
+import dev.pairly.android.ui.navigation.Motion
 import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.Space
 import kotlinx.coroutines.delay
@@ -125,7 +121,7 @@ fun OnboardingScreen(
             backProgress = 0f
         }
     }
-    val progress by animateFloatAsState(step.ordinal / (OnboardingStep.entries.size - 1f), label = "progress")
+    val progress by animateFloatAsState((step.ordinal + 1f) / OnboardingStep.entries.size, label = "progress")
     val style = Pairly.style
 
     PairlyBackground {
@@ -143,8 +139,9 @@ fun OnboardingScreen(
                 }
                 LinearProgressIndicator(
                     progress = { progress },
-                    modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    modifier = Modifier.weight(1f).height(4.dp).clip(CircleShape),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    drawStopIndicator = {}
                 )
                 Spacer(Modifier.width(56.dp))
             }
@@ -458,6 +455,19 @@ private fun PermissionsStep(state: AppState, onGrantAll: () -> Unit, onNext: () 
                     val blocked = isBlockedByAndroid(feature, state.permissions)
                     LaunchedEffect(blocked) { if (blocked) expanded = feature.key }
                     val open = expanded == feature.key
+                    // These two lead to a list with every app: show the steps before leaving.
+                    val explainFirst = !blocked && (feature == Feature.Mirroring || feature == Feature.RemoteControl)
+                    // With large type the button would squeeze the text into slivers, so it goes below.
+                    val below = LocalDensity.current.fontScale > 1.3f
+                    val control = @Composable {
+                        AnimatedContent(on, label = "on-${feature.key}") { isOn ->
+                            if (isOn) CheckBadge(28.dp)
+                            else if (blocked) FilledTonalButton(onClick = actions::openAppInfo) { Text(stringResource(R.string.action_open_app_info)) }
+                            else if (!(explainFirst && open)) FilledTonalButton(onClick = {
+                                if (explainFirst) expanded = feature.key else actions.enable(feature)
+                            }) { Text(stringResource(R.string.action_turn_on)) }
+                        }
+                    }
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -471,22 +481,24 @@ private fun PermissionsStep(state: AppState, onGrantAll: () -> Unit, onNext: () 
                                 Text(stringResource(feature.title), style = MaterialTheme.typography.titleSmall)
                                 Text(stringResource(feature.summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Spacer(Modifier.width(Space.s))
-                            AnimatedContent(on, label = "on-${feature.key}") { isOn ->
-                                if (isOn) CheckBadge(28.dp)
-                                else if (blocked) FilledTonalButton(onClick = actions::openAppInfo) { Text(stringResource(R.string.action_open_app_info)) }
-                                else FilledTonalButton(onClick = { actions.enable(feature) }) { Text(stringResource(R.string.action_turn_on)) }
+                            if (!below) {
+                                Spacer(Modifier.width(Space.s))
+                                control()
                             }
                         }
+                        if (below) Box(Modifier.align(Alignment.End).padding(horizontal = Space.l)) { control() }
                         AnimatedVisibility(open && !on) {
-                            FeatureSetupContent(feature, state.permissions, Modifier.padding(horizontal = Space.l, vertical = Space.s), showAction = false)
+                            FeatureSetupContent(feature, state.permissions, Modifier.padding(horizontal = Space.l, vertical = Space.s), showAction = explainFirst)
                         }
                     }
                 }
             }
         },
         actions = {
-            PrimaryButton(stringResource(if (missing.isEmpty()) R.string.action_continue else R.string.action_skip_for_now), onClick = onNext)
+            if (missing.isEmpty()) PrimaryButton(stringResource(R.string.action_continue), onClick = onNext)
+            else SecondaryButton(
+                stringResource(if (Feature.setupOrder.any(state.permissions::isOn)) R.string.action_continue else R.string.action_skip_for_now), onClick = onNext
+            )
         }
     )
 }

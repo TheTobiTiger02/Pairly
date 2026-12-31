@@ -26,7 +26,7 @@
   <data name="allow_screen_capture_on_the_phone_if_it_asks" xml:space="preserve"><value>Allow screen capture on the phone if it asks.</value></data>
   <data name="android_blocked_opening_turn_on_remote_contr" xml:space="preserve"><value>Android blocked opening {0}. Turn on remote control (the Pairly accessibility service) on the phone, then try again.</value></data>
   <data name="android_may_request_screen_capture_approval" xml:space="preserve"><value>Android may request screen-capture approval when a new projection session starts. Reconnecting to an active session does not require pairing again.</value></data>
-  <data name="android_only_lets_the_app_on_screen_read_the" xml:space="preserve"><value>Android only lets the app on screen read the clipboard. In Pairly on the phone, set up background sync under Features &gt; Shared clipboard. It uses the free Shizuku app.</value></data>
+  <data name="android_only_lets_the_app_on_screen_read_the" xml:space="preserve"><value>Android only lets the app on screen read the clipboard. In Pairly on the phone, set up background sync under Settings &gt; Phone features &gt; Shared clipboard. It uses the free Shizuku app.</value></data>
   <data name="answer" xml:space="preserve"><value>Answer</value></data>
   <data name="answer_messages_right_where_the_notification" xml:space="preserve"><value>Answer messages right where the notification appears.</value></data>
   <data name="answers_to_common_questions_and_ways_to_get" xml:space="preserve"><value>Answers to common questions, and ways to get to know Pairly again.</value></data>
@@ -240,7 +240,7 @@
   <data name="how_do_i_add_another_phone" xml:space="preserve"><value>How do I add another phone?</value></data>
   <data name="hr_ago" xml:space="preserve"><value>{0} hr ago</value></data>
   <data name="image" xml:space="preserve"><value>Image</value></data>
-  <data name="in_pairly_on_your_phone_tap_scan_qr_code_or" xml:space="preserve"><value>In Pairly on your phone, tap Scan QR code. Or enter this code:</value></data>
+  <data name="in_pairly_on_your_phone_tap_scan_qr_code_or" xml:space="preserve"><value>In Pairly on your phone, tap Scan code. Or enter this code:</value></data>
   <data name="incoming_call" xml:space="preserve"><value>Incoming call</value></data>
   <data name="incoming_call_silenced" xml:space="preserve"><value>Incoming call (silenced)</value></data>
   <data name="install_pairly_on_your_phone" xml:space="preserve"><value>Install Pairly on your phone</value></data>
@@ -321,7 +321,7 @@
   <data name="notifications_or_messages_don_t_show_up" xml:space="preserve"><value>Notifications or messages don't show up</value></data>
   <data name="offline" xml:space="preserve"><value>Offline</value></data>
   <data name="oldest_first" xml:space="preserve"><value>Oldest first</value></data>
-  <data name="on_the_phone_let_pairly_run_in_the_backgroun" xml:space="preserve"><value>On the phone, let Pairly run in the background under Features &gt; Stay connected. On this PC, keep Pairly running in the notification area under Settings &gt; General.</value></data>
+  <data name="on_the_phone_let_pairly_run_in_the_backgroun" xml:space="preserve"><value>On the phone, let Pairly run in the background under Settings &gt; Phone features &gt; Stay connected. On this PC, keep Pairly running in the notification area under Settings &gt; General.</value></data>
   <data name="onboarding_done_no_phone_body" xml:space="preserve"><value>Add your phone any time from Home. Setup takes about a minute.</value></data>
   <data name="onboarding_done_no_phone_title" xml:space="preserve"><value>You're ready to go</value></data>
   <data name="onboarding_step_counter" xml:space="preserve"><value>Step {0} of {1}</value></data>
@@ -331,7 +331,7 @@
   <data name="open" xml:space="preserve"><value>Open</value></data>
   <data name="open_dashboard" xml:space="preserve"><value>Open Dashboard</value></data>
   <data name="open_in_window" xml:space="preserve"><value>Open in window</value></data>
-  <data name="open_pairly_on_the_phone_go_to_features_and" xml:space="preserve"><value>Open Pairly on the phone, go to Features and turn on Notifications on your PC and Text messages. Then choose Sync here.</value></data>
+  <data name="open_pairly_on_the_phone_go_to_features_and" xml:space="preserve"><value>Open Pairly on the phone, go to Settings, Phone features and turn on Notifications on your PC and Text messages. Then choose Sync here.</value></data>
   <data name="open_phone_screen" xml:space="preserve"><value>Open phone screen</value></data>
   <data name="open_release_page" xml:space="preserve"><value>Open release page</value></data>
   <data name="open_the_phone_menu_at_the_top_left_and_choo" xml:space="preserve"><value>Open the phone menu at the top left and choose Add a device. Each phone pairs once and then reconnects on its own.</value></data>
@@ -665,7 +665,7 @@
   <data name="n_new_phone_notifications" xml:space="preserve"><value>{0} new notifications on your phone</value></data>
   <data name="clear_all_notifications_question" xml:space="preserve"><value>Clear all notifications from this list? They stay on your phone.</value></data>
   <data name="forget_phone_question" xml:space="preserve"><value>Forget {0}? It disconnects, and you need to pair it again to use it with this PC.</value></data>
-  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} is not turned on yet. Open Pairly on your phone and turn it on under Features.</value></data>
+  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} is not turned on yet. Open Pairly on your phone and turn it on under Settings, Phone features.</value></data>
   <data name="n_notifications" xml:space="preserve"><value>{0} notifications</value></data>
   <data name="showing_n_of_m" xml:space="preserve"><value>Showing {0} of {1}</value></data>
   <data name="n_conversations" xml:space="preserve"><value>{0} conversations</value></data>
@@ -735,7 +735,7 @@
   <data name="check_phone_ok" xml:space="preserve"><value>{0} is connected.</value></data>
   <data name="check_phone_bad" xml:space="preserve"><value>{0} is not connected. Open Pairly on it and use the same Wi-Fi as this PC.</value></data>
   <data name="mirror_view_only" xml:space="preserve"><value>View only</value></data>
-  <data name="mirror_view_only_hint" xml:space="preserve"><value>Clicks and keys need your OK on the phone: open Pairly there, then Settings, Phone features, Remote control.</value></data>
+  <data name="mirror_view_only_hint" xml:space="preserve"><value>Clicks and keys need your OK on the phone: open Pairly there, then Settings, Phone features, Control your phone.</value></data>
   <data name="frame_rate_body" xml:space="preserve"><value>How smooth motion looks. 60 fps needs a good connection.</value></data>
   <data name="status_phone_connected" xml:space="preserve"><value>{0} is connected.</value></data>
   <data name="status_phone_reconnecting" xml:space="preserve"><value>{0} is reconnecting.</value></data>

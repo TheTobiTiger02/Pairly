@@ -25,6 +25,9 @@ enum class LinkPhase {
     /** Authenticated; handoffs work. */
     Ready,
 
+    /** Connected, but nothing is allowed for this phone on the PC yet. */
+    NotAllowed,
+
     /** Paired but not reachable; retrying on its own. */
     Offline
 }

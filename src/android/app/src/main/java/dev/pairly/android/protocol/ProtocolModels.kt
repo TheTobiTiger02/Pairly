@@ -221,6 +221,10 @@ object ProtocolJson {
     fun fileShareComplete(deviceId: String, transferId: String, contentHash: String): String =
         envelope("file.share.complete", deviceId, JSONObject().put("transferId", transferId).put("contentHash", contentHash))
 
+    /** The user stopped this transfer; the PC drops the part it has. */
+    fun fileShareCancel(deviceId: String, transferId: String): String =
+        envelope("file.share.cancel", deviceId, JSONObject().put("transferId", transferId))
+
     fun clipboardAck(
         deviceId: String,
         itemId: String,

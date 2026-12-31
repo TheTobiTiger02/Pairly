@@ -1,39 +1,36 @@
 package dev.pairly.android.ui.settings
 
-import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Palette
-import dev.pairly.android.ui.features.PowerModeCard
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,8 +41,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.pairly.android.BuildConfig
 import dev.pairly.android.R
+import dev.pairly.android.continuity.ui.ContinueState
 import dev.pairly.android.features.update.AppUpdater
-import dev.pairly.android.network.ConnectionPhase
 import dev.pairly.android.ui.AppState
 import dev.pairly.android.ui.Links
 import dev.pairly.android.ui.LocalFeatureActions
@@ -54,14 +51,15 @@ import dev.pairly.android.ui.UiPrefs
 import dev.pairly.android.ui.components.ChoiceRow
 import dev.pairly.android.ui.components.ListRow
 import dev.pairly.android.ui.components.PairlyCard
-import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.components.ScreenList
 import dev.pairly.android.ui.components.ScreenTitle
 import dev.pairly.android.ui.components.SectionLabel
-import dev.pairly.android.ui.components.StatusPill
 import dev.pairly.android.ui.components.SwitchRow
 import dev.pairly.android.ui.components.connectionLabel
-import dev.pairly.android.ui.components.tone
+import dev.pairly.android.ui.features.Feature
+import dev.pairly.android.ui.features.PowerState
+import dev.pairly.android.ui.features.isOn
+import dev.pairly.android.ui.features.powerState
 import dev.pairly.android.ui.theme.Space
 import dev.pairly.android.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
@@ -69,77 +67,77 @@ import kotlinx.coroutines.launch
 class SettingsCallbacks(
     val setAutoConnect: (Boolean) -> Unit,
     val reconnect: () -> Unit,
+    val syncNow: () -> Unit,
     val pairAnother: () -> Unit,
+    val openCheck: () -> Unit,
     val forget: () -> Unit,
+    val openFeatures: () -> Unit,
+    val openContinue: () -> Unit,
+    val openPower: () -> Unit,
     val updatePrefs: ((UiPrefs) -> UiPrefs) -> Unit,
     val setLanguage: (LocaleText.Language) -> Unit,
     val openHelp: () -> Unit,
-    val replayOnboarding: () -> Unit,
-    val openPowerSetup: () -> Unit,
-    val grantAllWithShizuku: () -> Unit,
-    val setTurnOffWirelessDebugging: (Boolean) -> Unit
+    val openWhatsNew: () -> Unit,
+    val replayOnboarding: () -> Unit
 )
-
 
 @Composable
 fun SettingsScreen(state: AppState, prefs: UiPrefs, language: LocaleText.Language, callbacks: SettingsCallbacks) {
-    val context = LocalContext.current
     val actions = LocalFeatureActions.current
     var showForget by remember { mutableStateOf(false) }
+    val rows = PaddingValues(horizontal = Space.l, vertical = Space.xs)
 
-    ScreenList {
+    ScreenList(contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xxxl)) {
         item { ScreenTitle(stringResource(R.string.settings_title)) }
 
-        // Connection
-        item { SectionLabel(stringResource(R.string.settings_connection)) }
         item {
-            PairlyCard(Modifier.fillMaxWidth()) {
+            PairlyCard(Modifier.fillMaxWidth(), contentPadding = rows) {
+                val features = Feature.setupOrder + Feature.Clipboard
                 ListRow(
-                    title = if (state.hasPairing) state.pcName.ifBlank { stringResource(R.string.paired_pc_fallback) } else stringResource(R.string.home_not_paired),
-                    icon = Icons.Rounded.Wifi
-                ) {
-                    StatusPill(connectionLabel(state.connection.phase), state.connection.phase.tone())
-                }
-                if (state.hasPairing) {
-                    SwitchRow(
-                        stringResource(R.string.settings_auto_connect),
-                        stringResource(R.string.settings_auto_connect_detail),
-                        checked = state.autoConnect,
-                        onCheckedChange = callbacks.setAutoConnect
-                    )
-                    ListRow(stringResource(R.string.action_reconnect), icon = Icons.Rounded.Refresh, onClick = callbacks.reconnect)
-                }
-                ListRow(
-                    stringResource(if (state.hasPairing) R.string.settings_pair_another else R.string.action_pair_with_pc),
-                    icon = Icons.Rounded.AddLink,
-                    onClick = callbacks.pairAnother
+                    stringResource(R.string.features_title), subtitle = stringResource(R.string.home_features_count, features.count(state::isOn), features.size),
+                    icon = Icons.Rounded.Tune, onClick = callbacks.openFeatures
                 )
-                if (state.hasPairing) {
-                    ListRow(
-                        stringResource(R.string.action_forget_pc),
-                        subtitle = stringResource(R.string.settings_forget_detail),
-                        icon = Icons.Rounded.LinkOff,
-                        onClick = { showForget = true }
-                    )
-                }
+                if (ContinueState.supported) ListRow(
+                    stringResource(R.string.continue_settings_title), subtitle = stringResource(R.string.settings_continue_detail),
+                    icon = Icons.Rounded.Devices, onClick = callbacks.openContinue
+                )
+                ListRow(
+                    stringResource(R.string.power_title),
+                    subtitle = stringResource(when (state.shizuku.powerState()) {
+                        PowerState.On -> R.string.permission_on
+                        PowerState.Problem -> R.string.power_feature_problem
+                        PowerState.Paused -> R.string.settings_power_paused
+                        PowerState.NotAllowed, PowerState.Off -> R.string.permission_off
+                    }),
+                    icon = Icons.Rounded.Bolt, onClick = callbacks.openPower
+                )
             }
         }
 
-        // Power mode
-        item { SectionLabel(stringResource(R.string.power_title)) }
+        item { SectionLabel(stringResource(R.string.settings_connection)) }
         item {
-            PowerModeCard(
-                status = state.shizuku,
-                missingFeatures = state.permissions.missing.size,
-                onSetUp = callbacks.openPowerSetup,
-                onOpenShizuku = { actions.shizuku(dev.pairly.android.ui.ShizukuAction.OpenShizuku) },
-                onAllow = { actions.shizuku(dev.pairly.android.ui.ShizukuAction.AllowPairly) },
-                onGrantAll = callbacks.grantAllWithShizuku,
-                onTurnOffWirelessDebugging = callbacks.setTurnOffWirelessDebugging
-            )
+            PairlyCard(Modifier.fillMaxWidth(), contentPadding = rows) {
+                if (state.hasPairing) {
+                    ListRow(state.pcName.ifBlank { stringResource(R.string.paired_pc_fallback) }, subtitle = connectionLabel(state.connection.phase), icon = Icons.Rounded.Computer)
+                    SwitchRow(
+                        stringResource(R.string.settings_auto_connect), stringResource(R.string.settings_auto_connect_detail),
+                        checked = state.autoConnect, onCheckedChange = callbacks.setAutoConnect, icon = Icons.Rounded.Autorenew
+                    )
+                    if (state.connection.isReady) ListRow(stringResource(R.string.action_sync_now), subtitle = stringResource(R.string.settings_sync_detail), icon = Icons.Rounded.Sync, onClick = callbacks.syncNow)
+                    else ListRow(stringResource(R.string.action_reconnect), icon = Icons.Rounded.Refresh, onClick = callbacks.reconnect)
+                }
+                ListRow(stringResource(R.string.check_title), icon = Icons.Rounded.NetworkCheck, onClick = callbacks.openCheck)
+                ListRow(
+                    stringResource(if (state.hasPairing) R.string.settings_pair_another else R.string.action_pair_with_pc),
+                    icon = Icons.Rounded.AddLink, onClick = callbacks.pairAnother
+                )
+                if (state.hasPairing) ListRow(
+                    stringResource(R.string.action_forget_pc), subtitle = stringResource(R.string.settings_forget_detail),
+                    icon = Icons.Rounded.LinkOff, onClick = { showForget = true }
+                )
+            }
         }
 
-        // Appearance
         item { SectionLabel(stringResource(R.string.settings_appearance)) }
         item {
             PairlyCard(Modifier.fillMaxWidth()) {
@@ -170,38 +168,17 @@ fun SettingsScreen(state: AppState, prefs: UiPrefs, language: LocaleText.Languag
             }
         }
 
-        // Updates
-        item { SectionLabel(stringResource(R.string.settings_updates)) }
-        item { UpdatesCard() }
-
-        // Help & about
         item { SectionLabel(stringResource(R.string.settings_about)) }
         item {
-            PairlyCard(Modifier.fillMaxWidth()) {
+            PairlyCard(Modifier.fillMaxWidth(), contentPadding = rows) {
+                UpdateRow()
+                ListRow(stringResource(R.string.whats_new_row), icon = Icons.Rounded.NewReleases, onClick = callbacks.openWhatsNew)
                 ListRow(stringResource(R.string.nav_help), icon = Icons.AutoMirrored.Rounded.HelpOutline, onClick = callbacks.openHelp)
                 ListRow(stringResource(R.string.help_replay_onboarding), icon = Icons.Rounded.Replay, onClick = callbacks.replayOnboarding)
                 ListRow(stringResource(R.string.settings_privacy), subtitle = stringResource(R.string.settings_privacy_detail), icon = Icons.Rounded.PrivacyTip, onClick = { actions.openUrl(Links.PRIVACY) })
                 ListRow(stringResource(R.string.settings_source), icon = Icons.Rounded.Code, onClick = { actions.openUrl(Links.SOURCE) })
-                ListRow(stringResource(R.string.settings_version), subtitle = BuildConfig.VERSION_NAME, icon = Icons.Rounded.Info)
             }
         }
-
-        // Troubleshooting details
-        if (state.hasPairing) {
-            item { SectionLabel(stringResource(R.string.settings_troubleshooting)) }
-            item {
-                PairlyCard(Modifier.fillMaxWidth()) {
-                    Detail(stringResource(R.string.settings_pc_address), state.details.endpoint.ifBlank { stringResource(R.string.settings_not_available) })
-                    Detail(stringResource(R.string.settings_security), stringResource(if (state.details.secure) R.string.settings_pinned_wss else R.string.settings_legacy_ws))
-                    Detail(stringResource(R.string.settings_protocol), stringResource(R.string.settings_protocol_value, state.details.protocolVersion))
-                    Detail(stringResource(R.string.settings_host_id), state.details.hostId.ifBlank { stringResource(R.string.settings_legacy_pairing) })
-                    if (state.connection.phase == ConnectionPhase.Rejected && state.details.rejectedReason.isNotBlank()) {
-                        Text(state.details.rejectedReason, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-            }
-        }
-
     }
 
     if (showForget) {
@@ -219,39 +196,56 @@ fun SettingsScreen(state: AppState, prefs: UiPrefs, language: LocaleText.Languag
     }
 }
 
+/** Looks for an update, and installs it only after asking. */
 @Composable
-private fun Detail(label: String, value: String) {
-    ListRow(title = label, subtitle = value)
-}
-
-@Composable
-private fun UpdatesCard() {
+private fun UpdateRow() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var available by rememberSaveable { mutableStateOf<String?>(null) }
     val upToDate = stringResource(R.string.update_up_to_date)
+    val checking = stringResource(R.string.update_checking)
     val installing = stringResource(R.string.update_installing)
     val failed = stringResource(R.string.update_failed)
-    PairlyCard(Modifier.fillMaxWidth()) {
-        ListRow(
-            stringResource(R.string.update_check),
-            subtitle = message ?: stringResource(R.string.update_auto_detail),
-            icon = Icons.Rounded.SystemUpdate,
-            onClick = if (checking) null else {
-                {
-                    checking = true
-                    message = context.getString(R.string.update_checking)
-                    scope.launch {
-                        message = when (val result = AppUpdater.checkAndInstall(context)) {
-                            AppUpdater.Result.UpToDate -> upToDate
-                            is AppUpdater.Result.Installing -> installing.format(result.version)
-                            is AppUpdater.Result.Failed -> failed.format(result.message)
-                        }
-                        checking = false
-                    }
+    ListRow(
+        stringResource(R.string.update_check),
+        subtitle = message ?: stringResource(R.string.update_version, BuildConfig.VERSION_NAME),
+        icon = Icons.Rounded.SystemUpdate,
+        onClick = if (busy) null else ({
+            busy = true
+            message = checking
+            scope.launch {
+                when (val result = AppUpdater.check()) {
+                    AppUpdater.Check.UpToDate -> message = upToDate
+                    is AppUpdater.Check.Available -> { message = null; available = result.version }
+                    is AppUpdater.Check.Failed -> message = failed.format(result.message)
                 }
+                busy = false
             }
+        })
+    )
+    available?.let { version ->
+        AlertDialog(
+            onDismissRequest = { available = null },
+            title = { Text(stringResource(R.string.update_available_title, version)) },
+            text = { Text(stringResource(R.string.update_available_body, BuildConfig.VERSION_NAME)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    available = null
+                    busy = true
+                    message = installing.format(version)
+                    scope.launch {
+                        when (val result = AppUpdater.checkAndInstall(context)) {
+                            AppUpdater.Result.UpToDate -> message = upToDate
+                            is AppUpdater.Result.Installing -> message = installing.format(result.version)
+                            is AppUpdater.Result.Failed -> message = failed.format(result.message)
+                        }
+                        busy = false
+                    }
+                }) { Text(stringResource(R.string.action_install)) }
+            },
+            dismissButton = { TextButton(onClick = { available = null }) { Text(stringResource(R.string.action_not_now)) } }
         )
     }
 }

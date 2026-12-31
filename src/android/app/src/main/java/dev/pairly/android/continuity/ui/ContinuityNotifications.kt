@@ -11,6 +11,7 @@ import dev.pairly.android.R
 import dev.pairly.android.continuity.handoff.HandoffEngine
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.PeerInfo
+import dev.pairly.android.ui.tr
 
 /**
  * Continuity's notifications: the persistent link notification (which doubles as the quickest way to
@@ -45,7 +46,7 @@ object ContinuityNotifications {
         }
         val label = if (intent.action == HandoffActionReceiver.ACTION_SEND) R.string.continue_send else R.string.continue_here
         val pending = PendingIntent.getBroadcast(context, 12, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        builder.addAction(R.drawable.ic_continuity, context.getString(label), pending)
+        builder.addAction(R.drawable.ic_continuity, context.tr(label), pending)
     }
 
     fun clear(context: Context) {
@@ -70,8 +71,8 @@ object ContinuityNotifications {
         val pending = PendingIntent.getActivity(context, 10, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(context, CHANNEL_CONTINUE)
             .setSmallIcon(R.drawable.ic_continuity)
-            .setContentTitle("Continue $title")
-            .setContentText("Tap to pick up where you left off.")
+            .setContentTitle(context.tr(R.string.choose_continue, title))
+            .setContentText(context.tr(R.string.prompt_text))
             .setContentIntent(pending)
             .setCategory(Notification.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
@@ -88,10 +89,10 @@ object ContinuityNotifications {
         val pending = PendingIntent.getBroadcast(context, 11, pull, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notification = Notification.Builder(context, CHANNEL_CONTINUE)
             .setSmallIcon(R.drawable.ic_continuity)
-            .setContentTitle("Continue ${activity.title}?")
-            .setContentText("From ${pc.name}${activity.subtitle?.let { " · $it" } ?: ""}")
+            .setContentTitle(context.tr(R.string.suggestion_title, activity.title))
+            .setContentText(listOfNotNull(pc.name, activity.subtitle).joinToString(" · "))
             .setContentIntent(pending)
-            .addAction(Notification.Action.Builder(null, "Continue here", pending).build())
+            .addAction(Notification.Action.Builder(null, context.tr(R.string.continue_here), pending).build())
             .setAutoCancel(true)
             .setTimeoutAfter(lastsMs)
             .build()
@@ -112,8 +113,8 @@ object ContinuityNotifications {
         val notification = Notification.Builder(context, CHANNEL_RESULTS)
             .setSmallIcon(R.drawable.ic_continuity)
             .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentText(HandoffTexts.show(context, text))
+            .setStyle(Notification.BigTextStyle().bigText(HandoffTexts.show(context, text)))
             .setAutoCancel(true)
             .setTimeoutAfter(15_000)
             .build()
@@ -123,13 +124,13 @@ object ContinuityNotifications {
     private fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_CONTINUE, "Continue prompts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Asks you to tap when Android doesn't let Continuity open something by itself."
+            NotificationChannel(CHANNEL_CONTINUE, context.tr(R.string.channel_prompts), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.tr(R.string.channel_prompts_detail)
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_RESULTS, "Handoff problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Tells you when something couldn't be continued."
+            NotificationChannel(CHANNEL_RESULTS, context.tr(R.string.channel_problems), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.tr(R.string.channel_problems_detail)
             }
         )
     }

@@ -200,15 +200,16 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
         <activity
-            android:name=".continuity.remote.RemoteActivity"
+            android:name=".continuity.remote.PcWindowsActivity"
             android:exported="false"
-            android:label="Remote"
+            android:label="@string/views_title"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".continuity.transfer.PcFilesActivity"
             android:exported="false"
-            android:label="Files on your PC" />
+            android:label="@string/pc_files_title" />
 
         <activity android:name=".continuity.player.LibraryActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
@@ -231,7 +232,7 @@
         <service
             android:name=".continuity.ui.SendToPcTileService"
             android:exported="true"
-            android:icon="@drawable/ic_continuity"
+            android:icon="@drawable/ic_send_to_pc"
             android:label="@string/edge_send"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -245,7 +246,7 @@
         <service
             android:name=".continuity.ui.GetFromPcTileService"
             android:exported="true"
-            android:icon="@drawable/ic_continuity"
+            android:icon="@drawable/ic_get_from_pc"
             android:label="@string/edge_pull"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -261,13 +262,6 @@
             android:exported="false" />
 
         <activity android:name=".continuity.ui.PullFromPcActivity" android:exported="false" />
-        <activity android:name=".continuity.ui.ShareToPcActivity" android:exported="true" android:label="@string/edge_send">
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
         <receiver android:name=".continuity.remote.PcRemoteReceiver" android:exported="false" />
         <activity android:name=".continuity.mirror.SoundConsentActivity" android:exported="false" />
         <service android:name=".continuity.mirror.SoundService" android:exported="false" android:foregroundServiceType="mediaProjection" />

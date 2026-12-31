@@ -85,6 +85,11 @@ class AppSmokeTest {
         compose.waitForIdle()
     }
 
+    private fun back() {
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.waitForIdle()
+    }
+
     private fun screenshot(name: String) {
         compose.waitForIdle()
         Thread.sleep(400) // let enter animations settle
@@ -121,33 +126,45 @@ class AppSmokeTest {
         click(R.string.action_start_using)
 
         // Home, a feature page, Settings and Help.
-        waitFor(R.string.home_not_paired)
+        waitFor(R.string.home_connect_body)
         screenshot("home")
-        // Visit Continue before the language switch, using the same real onboarding session.
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            tab(R.string.continue_title)
-            waitFor(R.string.continue_handoff)
-            waitFor(R.string.continue_browser)
-            screenshot("continue-setup")
-            tab(R.string.nav_home)
-            waitFor(R.string.home_not_paired)
+            tab(R.string.remote_title)
+            waitFor(R.string.remote_offline)
+            screenshot("remote-offline")
         }
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.feature_calls)))
+        tab(R.string.nav_settings)
+        waitFor(R.string.features_title)
+        screenshot("settings")
+        click(R.string.features_title)
+        waitFor(R.string.feature_calls)
+        screenshot("features")
         click(R.string.feature_calls)
         waitFor(R.string.feature_why_title)
         screenshot("feature-calls")
-        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
-        waitFor(R.string.home_not_paired)
-        tab(R.string.nav_settings)
-        waitFor(R.string.settings_title)
-        screenshot("settings")
+        back()
+        waitFor(R.string.feature_sms)
+        back()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            waitFor(R.string.continue_settings_title)
+            click(R.string.continue_settings_title)
+            waitFor(R.string.continue_handoff)
+            screenshot("continue-setup")
+            back()
+        }
+        waitFor(R.string.features_title)
         val list = compose.onNode(hasScrollToNodeAction())
         list.performScrollToNode(hasText(text(R.string.nav_help)))
         click(R.string.nav_help)
-        waitFor(R.string.help_title)
+        waitFor(R.string.help_faq)
         screenshot("help")
-        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
-        waitFor(R.string.settings_title)
+        click(R.string.check_title)
+        waitFor(R.string.check_again)
+        screenshot("connection-check")
+        back()
+        waitFor(R.string.help_faq)
+        back()
+        waitFor(R.string.nav_help)
 
         // Dark mode through the real theme choice.
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.theme_dark)))
@@ -156,8 +173,13 @@ class AppSmokeTest {
 
         // Back to Home through the tab bar.
         tab(R.string.nav_home)
-        waitFor(R.string.home_not_paired)
+        waitFor(R.string.home_connect_body)
         screenshot("home-dark")
+        tab(R.string.nav_settings)
+        compose.waitForIdle() // Settings keeps its scroll position.
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.features_title)))
+        click(R.string.features_title)
+        waitFor(R.string.feature_alerts)
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.feature_control)))
 
         // "Control your phone" opens Android's settings as close to Pairly's switch as the phone allows.
@@ -193,8 +215,8 @@ class AppSmokeTest {
         val pairly = By.pkg(context.packageName).depth(0)
         check((1..3).any { device.pressBack(); device.wait(Until.hasObject(pairly), 15_000) }) { "Pairly did not come back from Settings." }
         waitFor(R.string.feature_why_title)
-        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
-        waitFor(R.string.home_not_paired)
+        back()
+        back()
 
         // Switch the app to German (recreates the activity on older Android versions).
         tab(R.string.nav_settings)

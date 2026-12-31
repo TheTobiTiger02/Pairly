@@ -60,14 +60,14 @@ internal static class ThemeManager
         ["Pink"] = (0xBE185D, 0xF9A8D4),
     };
 
-    /// <summary>The swatch shown for an accent in the current mode.</summary>
-    public static Color Swatch(string accent, bool dark)
+    /// <summary>The swatch shown for an accent: the color buttons get, in both modes.</summary>
+    public static Color Swatch(string accent)
     {
         if (string.Equals(accent, "System", StringComparison.OrdinalIgnoreCase))
         {
-            return TryReadSystemAccent(dark) ?? Rgb(dark ? Tones["Blue"].Dark : Tones["Blue"].Light);
+            return TryReadSystemAccent(false) ?? Rgb(Tones["Blue"].Light);
         }
-        return Rgb(dark ? Tones[accent].Dark : Tones[accent].Light);
+        return Rgb(Tones[accent].Light);
     }
 
     /// <summary>The palette for an accent and mode. "System" needs the Windows accent; null falls back to Blue.</summary>

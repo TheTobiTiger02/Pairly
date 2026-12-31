@@ -23,6 +23,18 @@ import org.json.JSONObject
 
 fun options(context: Context) = context.getSharedPreferences("continuity_features", Context.MODE_PRIVATE)
 fun enabled(context: Context, key: String) = options(context).getBoolean(key, false)
+
+/** Counts changes to the switches, so screens that show one follow it wherever it was changed. */
+var optionChanges by androidx.compose.runtime.mutableIntStateOf(0)
+    private set
+
+fun setOption(context: Context, key: String, on: Boolean) {
+    options(context).edit().putBoolean(key, on).apply()
+    optionChanges++
+    if (key == "ready" && !on) dev.pairly.android.features.mirror.MirrorProjectionService.clearIdle(context)
+    if (key in setOf("browser", "chat", "maps")) dev.pairly.android.continuity.handoff.BrowserPages.clear()
+    continuityRefresh(context)
+}
 fun continuityRefresh(context: Context) = ContinuitySession.refresh(context.applicationContext)
 
 fun sharing(ctx: Context) = Link.isReady && ContinuitySession.grants and Access.HANDOFF != 0 && enabled(ctx, "handoff")
@@ -80,7 +92,7 @@ object ContinuitySession {
         if (context == null) return
         dev.pairly.android.features.shizuku.ShizukuHelper.syncSwipes(ctx)
         val handoff = grants and Access.HANDOFF != 0 && enabled(ctx, "handoff")
-        Link.setStatus(LinkStatus(if (grants != 0) LinkPhase.Ready else LinkPhase.Offline))
+        Link.setStatus(LinkStatus(if (grants != 0) LinkPhase.Ready else LinkPhase.NotAllowed))
         Link.send("participation", buildJsonObject { put("handoff", enabled(ctx, "handoff")) })
         refreshAccessibility()
         if (handoff) {
@@ -155,7 +167,9 @@ object ContinuitySession {
             "player.reply" -> if (grants and Access.LIBRARY != 0)
                 dev.pairly.android.continuity.player.LibraryLink.receive(msg.payload.jsonObject)
             "pc.views" -> if (grants and Access.REMOTE != 0)
-                dev.pairly.android.continuity.remote.RemoteViews.receive(msg.read())
+                dev.pairly.android.continuity.remote.RemoteViews.receive(msg.read<dev.pairly.android.continuity.remote.RemoteViews.Reply>())
+            "pc.view.preview" -> if (grants and Access.REMOTE != 0)
+                dev.pairly.android.continuity.remote.RemoteViews.receive(msg.read<dev.pairly.android.continuity.remote.RemoteViews.Preview>())
             MessageTypes.PC_STATE -> dev.pairly.android.continuity.remote.PcControl.onState(msg.read())
             MessageTypes.FOLDER_LISTING -> if (grants and Access.FOLDERS != 0) dev.pairly.android.continuity.transfer.PcFiles.onListing(msg.read())
             MessageTypes.FILE_OFFER -> if (grants and Access.FOLDERS != 0) dev.pairly.android.continuity.transfer.FileTransfers.onOffer(ctx, msg.read())

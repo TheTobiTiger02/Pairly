@@ -41,6 +41,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import dev.pairly.android.R
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.Activity as ContinuityActivity
 import dev.pairly.android.continuity.protocol.MediaActions
@@ -49,6 +50,8 @@ import dev.pairly.android.continuity.protocol.MessageTypes
 import dev.pairly.android.continuity.protocol.StreamActions
 import dev.pairly.android.continuity.protocol.StreamControlPayload
 import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.ui.LocaleText
+import dev.pairly.android.ui.tr
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -104,7 +107,8 @@ class StreamViewerActivity : Activity() {
     @Volatile private var decoderReady = false
     @Volatile private var closing = false
     private val audio = AudioPlayer()
-    private val hideToolbar = Runnable { setToolbarVisible(false) }
+
+    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(LocaleText.wrap(newBase))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -243,7 +247,7 @@ class StreamViewerActivity : Activity() {
                 }, LinearLayout.LayoutParams(dp(120), dp(120)))
             }
             addView(TextView(context).apply {
-                text = activityInfo?.title ?: "Connecting to your PC"
+                text = activityInfo?.title ?: tr(R.string.viewer_connecting)
                 setTextColor(Color.WHITE)
                 textSize = 18f
                 typeface = Typeface.DEFAULT_BOLD
@@ -272,14 +276,20 @@ class StreamViewerActivity : Activity() {
             }, LinearLayout.LayoutParams(0, WRAP, 1f))
             // The mode used last time comes back: some people always want the trackpad.
             trackpad = getSharedPreferences("viewer", MODE_PRIVATE).getBoolean("trackpad", false)
-            modeButton = pill(if (trackpad) "Trackpad" else "Touch") { toggleMode() }
-            addView(modeButton)
-            addView(pill("⌨") { toggleKeyboard() })
-            fitButton = pill("Fit") { toggleFit() }
-            addView(fitButton)
-            addView(pill("⟲") { rotate() })
-            addView(pill("⋯") { showViewMenu() })
-            addView(pill("✕") { close(StreamActions.STOP) })
+            modeButton = pill(tr(if (trackpad) R.string.viewer_trackpad else R.string.viewer_touch)) { toggleMode() }
+            fitButton = pill(tr(R.string.viewer_fit)) { toggleFit() }
+            addView(HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(modeButton)
+                    addView(pill(tr(R.string.viewer_keyboard)) { toggleKeyboard() })
+                    addView(fitButton)
+                    addView(pill(tr(R.string.viewer_rotate)) { rotate() })
+                    addView(pill(tr(R.string.action_more)) { showViewMenu() })
+                })
+            }, LinearLayout.LayoutParams(WRAP, WRAP))
+            addView(pill(tr(R.string.viewer_close)) { close(StreamActions.STOP) })
         }
         root.addView(toolbar, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP).apply { setMargins(dp(8), dp(8), dp(8), 0) })
 
@@ -292,14 +302,15 @@ class StreamViewerActivity : Activity() {
         })
         refreshShortcuts()
         handle = TextView(this).apply {
-            text = "•••"
+            text = tr(R.string.viewer_controls)
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = 13f
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(140, 0, 0, 0), 20f)
+            setPadding(dp(16), 0, dp(16), 0)
+            background = rounded(Color.argb(170, 28, 28, 34), 20f)
             setOnClickListener { setToolbarVisible(true) }
         }
-        root.addView(handle, FrameLayout.LayoutParams(dp(56), dp(28), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(4) })
+        root.addView(handle, FrameLayout.LayoutParams(WRAP, dp(36), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(6) })
 
         mediaBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -385,11 +396,7 @@ class StreamViewerActivity : Activity() {
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = rounded(Color.argb(90, 255, 255, 255), 18f)
         layoutParams = LinearLayout.LayoutParams(WRAP, dp(40)).apply { setMargins(dp(3), 0, dp(3), 0) }
-        setOnClickListener {
-            onClick()
-            main.removeCallbacks(hideToolbar)
-            main.postDelayed(hideToolbar, TOOLBAR_MS)
-        }
+        setOnClickListener { onClick() }
     }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
@@ -397,13 +404,12 @@ class StreamViewerActivity : Activity() {
         cornerRadius = radius * resources.displayMetrics.density
     }
 
+    /** The controls stay until the picture is used, and come back with the "Controls" button. */
     private fun setToolbarVisible(visible: Boolean) {
-        main.removeCallbacks(hideToolbar)
         shortcuts.visibility = if (visible) View.VISIBLE else View.GONE
         toolbar.visibility = if (visible) View.VISIBLE else View.GONE
         handle.visibility = if (visible) View.GONE else View.VISIBLE
         if (activityInfo?.playback != null) mediaBar.visibility = if (visible) View.VISIBLE else View.GONE
-        if (visible) main.postDelayed(hideToolbar, TOOLBAR_MS)
     }
 
     /** Sizes the video to the screen keeping the stream's shape. */
@@ -453,7 +459,7 @@ class StreamViewerActivity : Activity() {
                 }
             }
             "end" -> if (!closingByUser) {
-                Toast.makeText(this, "Stream ended: ${meta["reason"]?.jsonPrimitive?.content ?: ""}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.viewer_ended, Toast.LENGTH_SHORT).show()
                 closingByUser = true
                 finish()
             }
@@ -567,7 +573,10 @@ class StreamViewerActivity : Activity() {
     }
 
     private fun onTouch(event: MotionEvent) {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) lastTouchY = event.y
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            lastTouchY = event.y
+            if (toolbar.visibility == View.VISIBLE) setToolbarVisible(false)
+        }
         if (trackpad) onTrackpad(event) else onDirectTouch(event)
     }
 
@@ -687,13 +696,13 @@ class StreamViewerActivity : Activity() {
     private fun toggleMode() {
         trackpad = !trackpad
         getSharedPreferences("viewer", MODE_PRIVATE).edit().putBoolean("trackpad", trackpad).apply()
-        modeButton.text = if (trackpad) "Trackpad" else "Touch"
+        modeButton.text = tr(if (trackpad) R.string.viewer_trackpad else R.string.viewer_touch)
         if (!trackpad) {
             zoom = 1f
             stage.scaleX = 1f
             stage.scaleY = 1f
         }
-        Toast.makeText(this, if (trackpad) "Trackpad: slide to move, tap to click, two fingers to scroll or zoom" else "Touch: use the PC app with your fingers", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, tr(if (trackpad) R.string.viewer_trackpad_hint else R.string.viewer_touch_hint), Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleFit() {
@@ -762,15 +771,15 @@ class StreamViewerActivity : Activity() {
     private fun showViewMenu() {
         val actions = linkedMapOf<String, () -> Unit>()
         if (dev.pairly.android.continuity.ContinuitySession.grants and dev.pairly.android.continuity.Access.REMOTE != 0)
-            actions["Desktop and apps"] = { dev.pairly.android.continuity.remote.RemoteViews.choose(this) }
-        actions["Streaming quality"] = {
-            android.app.AlertDialog.Builder(this).setTitle("Streaming quality")
-                .setItems(arrayOf("Auto", "Quality", "Performance", "Data Saver")) { _, i ->
+            actions[tr(R.string.views_title)] = { dev.pairly.android.continuity.remote.RemoteViews.choose(this) }
+        actions[tr(R.string.viewer_quality)] = {
+            android.app.AlertDialog.Builder(this).setTitle(tr(R.string.viewer_quality))
+                .setItems(arrayOf(tr(R.string.quality_auto), tr(R.string.quality_sharp), tr(R.string.quality_smooth), tr(R.string.quality_data))) { _, i ->
                     sendControl(listOf("auto", "quality", "performance", "dataSaver")[i])
                 }.show()
         }
-        if (shortcutProfile() != null) actions["Customize shortcuts"] = { editShortcuts() }
-        actions["Continue on PC"] = { close(StreamActions.RETURN) }
+        if (shortcutProfile() != null) actions[tr(R.string.viewer_shortcuts)] = { editShortcuts() }
+        actions[tr(R.string.continue_on_pc)] = { close(StreamActions.RETURN) }
         android.app.AlertDialog.Builder(this).setItems(actions.keys.toTypedArray()) { _, i ->
             actions.values.elementAt(i).invoke()
         }.show()
@@ -803,13 +812,13 @@ class StreamViewerActivity : Activity() {
             minLines = 3
             maxLines = 10
         }
-        val dialog = android.app.AlertDialog.Builder(this).setTitle("Shortcuts · Label=Key")
-            .setView(input).setNeutralButton("Video preset", null)
-            .setNegativeButton(android.R.string.cancel, null).setPositiveButton("Save", null).show()
+        val dialog = android.app.AlertDialog.Builder(this).setTitle(tr(R.string.viewer_shortcuts_title))
+            .setView(input).setNeutralButton(tr(R.string.viewer_shortcuts_video), null)
+            .setNegativeButton(android.R.string.cancel, null).setPositiveButton(tr(R.string.action_save), null).show()
         dialog.getButton(-3).setOnClickListener { input.setText(defaultKeys()) }
         dialog.getButton(-1).setOnClickListener {
             val text = input.text.toString()
-            if (ViewerShortcuts.parse(text) == null) input.error = "Use up to 12 lines, e.g. Play=SPACE or Edit=M"
+            if (ViewerShortcuts.parse(text) == null) input.error = tr(R.string.viewer_shortcuts_error)
             else if (shortcutProfile() == key) {
                 prefs.edit().putString(key, text).apply()
                 refreshShortcuts()
@@ -930,7 +939,6 @@ class StreamViewerActivity : Activity() {
         private const val TAG = "ContinuityViewer"
         private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
-        private const val TOOLBAR_MS = 4_000L
         /** The PC's encoder runs at 60 frames a second (`H264Encoder.Create`). */
         private const val STREAM_FPS = 60f
         private const val PC_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_META_ON

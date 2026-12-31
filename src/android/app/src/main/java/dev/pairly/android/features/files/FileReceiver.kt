@@ -50,6 +50,7 @@ class FileReceiver(
         }
 
         val host = payload.optString("host").ifBlank { fallbackHost }
+        IncomingFiles.begin(IncomingFile(transferId, fileName, byteCount))
         worker.execute {
             receive(
                 transferId = transferId,
@@ -83,22 +84,27 @@ class FileReceiver(
     ) {
         var target: Target? = null
         try {
+            if (IncomingFiles.isCancelled(transferId)) throw IOException(STOPPED)
             StreamSocketClient.connect(host, port, StreamProtocol.KIND_FILE, ticket, streamId, useTls, certificateFingerprint)
                 .use { socket ->
+                    IncomingFiles.receiving(transferId) { runCatching { socket.close() } }
                     target = if (targetPath != null) folderTarget(chosenFolder(targetPath), fileName) else createTarget(fileName, mimeType)
-                    target!!.open().use { output -> copyExactly(socket.input, output, byteCount) }
+                    target!!.open().use { output -> copyExactly(transferId, socket.input, output, byteCount) }
                     target!!.publish()
                 }
             Log.i(TAG, "Received $fileName ($byteCount bytes).")
+            IncomingFiles.saved(transferId, target!!.displayName, target!!.uri, mimeType)
             sendResult(result(transferId, "saved", savedName = target!!.displayName))
         } catch (e: Exception) {
             Log.w(TAG, "Receiving $fileName failed.", e)
             target?.discard()
-            sendResult(result(transferId, "failed", error = "The phone could not save $fileName: ${e.message ?: e.javaClass.simpleName}"))
+            val stopped = IncomingFiles.isCancelled(transferId)
+            IncomingFiles.failed(transferId)
+            sendResult(result(transferId, "failed", error = if (stopped) STOPPED else "The phone could not save $fileName: ${e.message ?: e.javaClass.simpleName}"))
         }
     }
 
-    private fun copyExactly(input: InputStream, output: OutputStream, byteCount: Long) {
+    private fun copyExactly(transferId: String, input: InputStream, output: OutputStream, byteCount: Long) {
         val buffer = ByteArray(COPY_BUFFER_BYTES)
         var remaining = byteCount
         while (remaining > 0) {
@@ -106,11 +112,15 @@ class FileReceiver(
             if (read < 0) throw IOException("The PC closed the connection with $remaining bytes still to come.")
             output.write(buffer, 0, read)
             remaining -= read
+            if (IncomingFiles.isCancelled(transferId)) throw IOException(STOPPED)
+            IncomingFiles.progress(transferId, byteCount - remaining)
         }
     }
 
     private interface Target {
         val displayName: String
+        /** Where other apps can open the saved file. */
+        val uri: Uri?
         fun open(): OutputStream
         fun publish()
         fun discard()
@@ -128,24 +138,25 @@ class FileReceiver(
             put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val entry: Uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
             ?: throw IOException("Android refused to create the file in Downloads.")
 
         return object : Target {
             // MediaStore renames on collision ("photo (1).jpg"); report the name it actually chose.
             override val displayName: String
-                get() = resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+                get() = resolver.query(entry, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: fileName
+            override val uri: Uri = entry
 
             override fun open(): OutputStream =
-                resolver.openOutputStream(uri, "w") ?: throw IOException("Could not open the new file for writing.")
+                resolver.openOutputStream(entry, "w") ?: throw IOException("Could not open the new file for writing.")
 
             override fun publish() {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                resolver.update(entry, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             }
 
             override fun discard() {
-                runCatching { resolver.delete(uri, null, null) }
+                runCatching { resolver.delete(entry, null, null) }
             }
         }
     }
@@ -155,6 +166,7 @@ class FileReceiver(
         val allFiles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
         else androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.Files)) throw IOException("Files are switched off in Pairly on the phone.")
         if (!allFiles) throw IOException("Pairly needs access to all files to save into this folder.")
         val folder = StoragePathPolicy.resolve(Environment.getExternalStorageDirectory(), targetPath)
         if (folder == null || !folder.isDirectory) throw IOException("The folder no longer exists.")
@@ -170,11 +182,15 @@ class FileReceiver(
         val partial = File(folder, ".${file.name}.part")
         return object : Target {
             override val displayName: String = file.name
+            // Known only once Android's media scan has seen the file.
+            @Volatile override var uri: Uri? = null
             override fun open(): OutputStream = partial.outputStream()
             override fun publish() {
                 if (!partial.renameTo(file)) throw IOException("Could not finish writing ${file.name}.")
                 // Lets the gallery and the Files app see it without waiting for the next media scan.
-                android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), null, null)
+                val scanned = java.util.concurrent.CountDownLatch(1)
+                android.media.MediaScannerConnection.scanFile(context, arrayOf(file.path), null) { _, found -> uri = found; scanned.countDown() }
+                scanned.await(2, java.util.concurrent.TimeUnit.SECONDS)
             }
             override fun discard() {
                 partial.delete()
@@ -203,6 +219,7 @@ class FileReceiver(
 
     companion object {
         private const val TAG = "FileReceiver"
+        private const val STOPPED = "Stopped on the phone."
         private const val FOLDER = "Pairly"
         private const val COPY_BUFFER_BYTES = 256 * 1024
         private const val FREE_SPACE_RESERVE_BYTES = 200L * 1024 * 1024

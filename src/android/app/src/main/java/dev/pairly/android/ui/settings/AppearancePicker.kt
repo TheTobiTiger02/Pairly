@@ -2,42 +2,31 @@ package dev.pairly.android.ui.settings
 
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -46,19 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.pairly.android.R
 import dev.pairly.android.ui.theme.Accent
-import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.Space
-import dev.pairly.android.ui.theme.palette
 import dev.pairly.android.ui.theme.pickableAccents
 import dev.pairly.android.ui.theme.style
 import dev.pairly.android.ui.theme.swatchColor
 
-/** One preview per style, each drawn in that style's own colors and shapes with the chosen accent. */
-/** Accent swatches in the current mode's tones; "Wallpaper" on Android 12 and newer. */
+/** Accent swatches; "Wallpaper" on Android 12 and newer. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit, modifier: Modifier = Modifier) {
-    val dark = Pairly.style.dark
     val options = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(Accent.System)
         addAll(pickableAccents)
@@ -70,7 +55,7 @@ fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit, modifier: Modifie
     ) {
         options.forEach { accent ->
             val name = stringResource(accentName(accent))
-            val color = if (accent == Accent.System) MaterialTheme.colorScheme.surfaceContainerHighest else swatchColor(accent, dark)
+            val color = if (accent == Accent.System) MaterialTheme.colorScheme.surfaceContainerHighest else swatchColor(accent)
             val active = accent == selected
             val ring by animateColorAsState(if (active) MaterialTheme.colorScheme.onSurface else Color.Transparent, label = "swatch-ring")
             Box(

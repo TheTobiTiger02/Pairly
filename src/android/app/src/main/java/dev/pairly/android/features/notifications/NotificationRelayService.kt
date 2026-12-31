@@ -121,6 +121,7 @@ class NotificationRelayService : NotificationListenerService() {
     ) {
         // Pairly's own "Connected to your PC" notice is not news on that PC.
         if (sbn.packageName == packageName) return
+        if (!dev.pairly.android.features.sync.FeatureSwitches.isOn(this, dev.pairly.android.ui.features.Feature.Notifications)) return
         val filters = dev.pairly.android.continuity.options(this)
         if (sbn.packageName in filters.getStringSet("excluded", emptySet()).orEmpty()) return
         if (filters.getBoolean("quiet", false)) {

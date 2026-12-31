@@ -8,29 +8,31 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import dev.pairly.android.R
 import dev.pairly.android.continuity.ContinuitySettings
+import dev.pairly.android.continuity.apps.AppCatalog
+import dev.pairly.android.continuity.apps.Choices
 import dev.pairly.android.continuity.link.HandoffNotice
-import dev.pairly.android.continuity.link.LinkDiagnostics
 import dev.pairly.android.continuity.link.Link
-import dev.pairly.android.continuity.protocol.TimelinePayload
-import dev.pairly.android.continuity.protocol.TimelineEntry
+import dev.pairly.android.continuity.link.LinkDiagnostics
 import dev.pairly.android.continuity.protocol.Activity
 import dev.pairly.android.continuity.protocol.ActivityKind
 import dev.pairly.android.continuity.protocol.ActivityListPayload
+import dev.pairly.android.continuity.protocol.AppPreferencesPayload
+import dev.pairly.android.continuity.protocol.ChoiceKinds
 import dev.pairly.android.continuity.protocol.Envelope
+import dev.pairly.android.continuity.protocol.HandoffChoice
 import dev.pairly.android.continuity.protocol.HandoffDeliverPayload
 import dev.pairly.android.continuity.protocol.HandoffModes
-import dev.pairly.android.continuity.protocol.HandoffChoice
-import dev.pairly.android.continuity.protocol.ChoiceKinds
-import dev.pairly.android.continuity.protocol.AppPreferencesPayload
-import dev.pairly.android.continuity.apps.AppCatalog
-import dev.pairly.android.continuity.apps.Choices
-import dev.pairly.android.continuity.ui.ChoicePrompt
 import dev.pairly.android.continuity.protocol.MediaCommandPayload
 import dev.pairly.android.continuity.protocol.StreamActions
 import dev.pairly.android.continuity.protocol.StreamControlPayload
 import dev.pairly.android.continuity.protocol.StreamKinds
 import dev.pairly.android.continuity.protocol.StreamOffer
+import dev.pairly.android.continuity.protocol.TimelineEntry
+import dev.pairly.android.continuity.protocol.TimelinePayload
+import dev.pairly.android.continuity.ui.ChoicePrompt
+import dev.pairly.android.ui.tr
 
 import dev.pairly.android.continuity.protocol.HandoffPullPayload
 import dev.pairly.android.continuity.protocol.HandoffResultPayload
@@ -435,7 +437,7 @@ object HandoffEngine {
                 if (record.status != null && !(record.intent.streaming && record.status != HandoffStatus.Failed && failed)) return
                 pending.remove(result.requestId)
                 finish(result.requestId, result.status, result.detail ?: "Destination reported the activity opened.")
-                if (failed) ContinuityNotifications.result(appContext ?: return, "Couldn't continue", text)
+                if (failed) appContext?.let { ContinuityNotifications.result(it, it.tr(R.string.handoff_failed), text) }
             }
         }
     }

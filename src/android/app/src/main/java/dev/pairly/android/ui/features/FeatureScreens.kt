@@ -1,53 +1,53 @@
 package dev.pairly.android.ui.features
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
-import dev.pairly.android.ui.components.CheckBadge
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import dev.pairly.android.R
-import dev.pairly.android.ui.components.SwitchRow
-import dev.pairly.android.ui.components.StatusPill
-import dev.pairly.android.ui.components.SecondaryButton
-import dev.pairly.android.ui.components.PillTone
-import dev.pairly.android.features.mirror.ScreenCaptureAccess
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.pairly.android.R
+import dev.pairly.android.continuity.ui.ContinueState
+import dev.pairly.android.continuity.ui.KeptNotifications
+import dev.pairly.android.continuity.ui.OptionRow
+import dev.pairly.android.features.mirror.ScreenCaptureAccess
+import dev.pairly.android.features.sync.FeatureSwitches
 import dev.pairly.android.network.ConnectionPhase
 import dev.pairly.android.ui.AppState
+import dev.pairly.android.ui.LocalFeatureActions
+import dev.pairly.android.ui.ShizukuAction
+import dev.pairly.android.ui.components.CardEndingInButton
+import dev.pairly.android.ui.components.CheckBadge
 import dev.pairly.android.ui.components.DetailTopBar
-import dev.pairly.android.ui.components.FeatureIcon
+import dev.pairly.android.ui.components.ListRow
+import dev.pairly.android.ui.components.MainSwitch
 import dev.pairly.android.ui.components.PairlyCard
+import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.components.ScreenList
-import dev.pairly.android.ui.components.ScreenTitle
-import dev.pairly.android.ui.components.SectionLabel
-import dev.pairly.android.ui.navigation.sharedElement
+import dev.pairly.android.ui.components.SecondaryButton
+import dev.pairly.android.ui.components.StatusPill
+import dev.pairly.android.ui.components.SwitchRow
 import dev.pairly.android.ui.onboarding.PairingCallbacks
 import dev.pairly.android.ui.onboarding.PairingContent
 import dev.pairly.android.ui.theme.Space
@@ -57,37 +57,122 @@ class FeatureDetailCallbacks(
     val openShizukuGuide: () -> Unit,
     val readClipboard: () -> String,
     val sendClipboard: (String) -> Boolean,
-    val setClipboardSync: (Boolean) -> Unit
+    val setClipboardSync: (Boolean) -> Unit,
+    /** Pairly's own switch; Android's permission stays as it is. */
+    val setFeature: (Feature, Boolean) -> Unit
 )
 
+/** Everything this phone can share with the PC, and whether it does. */
+@Composable
+fun FeaturesScreen(state: AppState, open: (Feature) -> Unit, back: () -> Unit) {
+    val features = Feature.setupOrder + Feature.Clipboard
+    Column(Modifier.fillMaxSize()) {
+        DetailTopBar(stringResource(R.string.features_title), back)
+        ScreenList {
+            item {
+                PairlyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
+                    features.forEach { feature ->
+                        ListRow(stringResource(feature.title), subtitle = stringResource(feature.summary), icon = feature.icon(), onClick = { open(feature) }) {
+                            Text(
+                                stringResource(when {
+                                    state.isOn(feature) -> R.string.permission_on
+                                    state.permissions.isOff(feature) || feature == Feature.Clipboard -> R.string.state_off
+                                    else -> R.string.permission_off
+                                }),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (state.isOn(feature)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The clipboard needs no permission: its switch is the sync setting. */
+internal fun AppState.isOn(feature: Feature): Boolean = if (feature == Feature.Clipboard) clipboardSyncEnabled else permissions.isOn(feature)
+
+/** One feature: its switch, what it does, what is still missing in Android, and its options. */
 @Composable
 fun FeatureDetailScreen(feature: Feature, state: AppState, callbacks: FeatureDetailCallbacks) {
-    val granted = state.permissions.isOn(feature)
+    val actions = LocalFeatureActions.current
+    val on = state.isOn(feature)
+    val allowed = state.permissions.isAllowed(feature)
+    val clipboard = feature == Feature.Clipboard
     Column(Modifier.fillMaxSize()) {
-        DetailTopBar(stringResource(R.string.nav_home), callbacks.back)
+        DetailTopBar(stringResource(feature.title), callbacks.back)
         ScreenList {
-            item { FeatureHeader(feature, granted) }
-            if (feature == Feature.Clipboard) {
-                item {
-                    Text(stringResource(feature.description), style = MaterialTheme.typography.bodyLarge)
+            item {
+                MainSwitch(stringResource(if (on) R.string.permission_on else R.string.state_off), on, { wanted ->
+                    when {
+                        clipboard -> callbacks.setClipboardSync(wanted)
+                        // Plain Android permissions: only Android can take them back.
+                        feature !in FeatureSwitches.switchable -> if (wanted) actions.enable(feature) else actions.openPermission(feature)
+                        else -> {
+                            callbacks.setFeature(feature, wanted)
+                            if (wanted && !allowed) actions.enable(feature)
+                        }
+                    }
+                })
+            }
+            item { Text(stringResource(feature.description), style = MaterialTheme.typography.bodyLarge) }
+            when {
+                clipboard -> {
+                    item { ClipboardSendCard(callbacks.readClipboard, callbacks.sendClipboard) }
+                    item { ClipboardBackgroundCard(state.shizuku, callbacks.openShizukuGuide) }
                 }
-                item { ClipboardSendCard(callbacks.readClipboard, callbacks.sendClipboard) }
-                item {
-                    ClipboardBackgroundCard(
-                        status = state.shizuku,
-                        syncEnabled = state.clipboardSyncEnabled,
-                        onSyncEnabled = callbacks.setClipboardSync,
-                        onOpenGuide = callbacks.openShizukuGuide
-                    )
+                !allowed && !state.permissions.isOff(feature) -> item { FeatureSetupContent(feature, state.permissions, showDescription = false) }
+                allowed -> {
+                    if (on) item { FeatureOptions(feature) }
+                    if (on && feature == Feature.Mirroring) item { StartWithoutAskingCard(state.shizuku, callbacks.openShizukuGuide) }
+                    item {
+                        PairlyCard(Modifier.fillMaxWidth(), contentPadding = CardEndingInButton) {
+                            Text(stringResource(R.string.feature_allowed), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(feature.why), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = Space.xs)
+                            )
+                            TextButton(onClick = { actions.openPermission(feature) }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.feature_change_android)) }
+                        }
+                    }
                 }
-                item {
-                    Text(stringResource(R.string.clipboard_android_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            } else {
-                item { FeatureSetupContent(feature, state.permissions) }
-                if (feature == Feature.Mirroring) {
-                    item { StartWithoutAskingCard(state.shizuku, callbacks.openShizukuGuide) }
-                }
+            }
+        }
+    }
+}
+
+/** A feature's own choices, where the feature is. */
+@Composable
+private fun FeatureOptions(feature: Feature) {
+    if (!ContinueState.supported || feature !in setOf(Feature.Notifications, Feature.Mirroring, Feature.Files)) return
+    PairlyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
+        when (feature) {
+            Feature.Notifications -> {
+                OptionRow("quiet", R.string.continue_quiet, R.string.continue_quiet_detail)
+                OptionRow("silent", R.string.continue_silent)
+                OptionRow("private", R.string.continue_private, R.string.continue_private_detail)
+                KeptNotifications()
+            }
+            Feature.Mirroring -> OptionRow("ready", R.string.continue_ready, R.string.continue_ready_detail)
+            else -> OptionRow("autoOpen", R.string.continue_autoopen, R.string.continue_autoopen_detail)
+        }
+    }
+}
+
+/** Power mode on its own page: status, what it does, and its one setting. */
+@Composable
+fun PowerScreen(state: AppState, openGuide: () -> Unit, grantAll: () -> Unit, turnOffWirelessDebugging: (Boolean) -> Unit, back: () -> Unit) {
+    val actions = LocalFeatureActions.current
+    Column(Modifier.fillMaxSize()) {
+        DetailTopBar(stringResource(R.string.power_title), back)
+        ScreenList {
+            item {
+                PowerModeCard(
+                    status = state.shizuku, missingFeatures = state.permissions.missing.size, onSetUp = openGuide,
+                    onOpenShizuku = { actions.shizuku(ShizukuAction.OpenShizuku) }, onAllow = { actions.shizuku(ShizukuAction.AllowPairly) },
+                    onGrantAll = grantAll, onTurnOffWirelessDebugging = turnOffWirelessDebugging
+                )
             }
         }
     }
@@ -193,7 +278,7 @@ fun ShizukuGuideScreen(state: AppState, back: () -> Unit) {
 
 /** Pair (again) from Settings or Home, outside onboarding. Goes back on its own once connected. */
 @Composable
-fun PairScreen(state: AppState, pairing: PairingCallbacks, back: () -> Unit) {
+fun PairScreen(state: AppState, pairing: PairingCallbacks, back: () -> Unit, typeCode: Boolean = false, openCheck: (() -> Unit)? = null) {
     val startedPaired = rememberSaveable { state.hasPairing && state.connection.phase == ConnectionPhase.Ready }
     LaunchedEffect(state.connection.phase, state.hasPairing) {
         if (!startedPaired && state.hasPairing && state.connection.phase == ConnectionPhase.Ready) back()
@@ -205,7 +290,7 @@ fun PairScreen(state: AppState, pairing: PairingCallbacks, back: () -> Unit) {
                 Text(stringResource(R.string.onboarding_connect_body), style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(Space.l))
             }
-            item { PairingContent(state, pairing) }
+            item { PairingContent(state, pairing, startWithCode = typeCode, openCheck = openCheck) }
         }
     }
 }

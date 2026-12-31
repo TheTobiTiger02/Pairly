@@ -1,11 +1,14 @@
 package dev.pairly.android.ui.help
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,8 +21,8 @@ import dev.pairly.android.ui.components.ExpandableItem
 import dev.pairly.android.ui.components.ListRow
 import dev.pairly.android.ui.components.PairlyCard
 import dev.pairly.android.ui.components.ScreenList
-import dev.pairly.android.ui.components.ScreenTitle
 import dev.pairly.android.ui.components.SectionLabel
+import dev.pairly.android.ui.theme.Space
 
 private val faq = listOf(
     R.string.faq_find_pc_q to R.string.faq_find_pc_a,
@@ -33,28 +36,34 @@ private val faq = listOf(
 )
 
 class HelpCallbacks(
+    val openCheck: () -> Unit,
+    val openWhatsNew: () -> Unit,
+    val openPower: () -> Unit,
     val replayOnboarding: () -> Unit,
-    val openShizukuGuide: () -> Unit,
-    /** Null when Help is a top-level tab (no back arrow). */
-    val back: (() -> Unit)?
+    val back: () -> Unit
 )
 
 @Composable
 fun HelpScreen(callbacks: HelpCallbacks) {
     val actions = LocalFeatureActions.current
     Column(Modifier.fillMaxSize()) {
-        callbacks.back?.let { DetailTopBar(stringResource(R.string.nav_help), it) }
+        DetailTopBar(stringResource(R.string.nav_help), callbacks.back)
         ScreenList {
-            item { ScreenTitle(stringResource(R.string.help_title), stringResource(R.string.help_subtitle)) }
+            item {
+                PairlyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
+                    ListRow(stringResource(R.string.check_title), subtitle = stringResource(R.string.help_check_detail), icon = Icons.Rounded.NetworkCheck, onClick = callbacks.openCheck)
+                }
+            }
             item { SectionLabel(stringResource(R.string.help_faq)) }
             faq.forEach { (q, a) ->
                 item(key = q) { ExpandableItem(stringResource(q), stringResource(a)) }
             }
             item { SectionLabel(stringResource(R.string.help_more)) }
             item {
-                PairlyCard(Modifier.fillMaxWidth()) {
+                PairlyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) {
+                    ListRow(stringResource(R.string.whats_new_row), icon = Icons.Rounded.NewReleases, onClick = callbacks.openWhatsNew)
+                    ListRow(stringResource(R.string.power_title), subtitle = stringResource(R.string.home_power_offer), icon = Icons.Rounded.Bolt, onClick = callbacks.openPower)
                     ListRow(stringResource(R.string.help_replay_onboarding), subtitle = stringResource(R.string.help_replay_detail), icon = Icons.Rounded.Replay, onClick = callbacks.replayOnboarding)
-                    ListRow(stringResource(R.string.shizuku_title), subtitle = stringResource(R.string.feature_clipboard_summary), icon = Icons.Rounded.ContentPaste, onClick = callbacks.openShizukuGuide)
                     ListRow(stringResource(R.string.help_report), subtitle = stringResource(R.string.help_report_detail), icon = Icons.Rounded.BugReport, onClick = { actions.openUrl(Links.ISSUES) })
                 }
             }

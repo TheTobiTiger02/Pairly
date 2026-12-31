@@ -36,7 +36,7 @@ Messages, notifications, photos, files, a shared clipboard and your phone's scre
 | 📞 **Calls** | See who's calling and answer or decline from your PC. |
 | 👥 **Several phones** | Connect multiple Android phones to one PC and switch between them. |
 
-No account, no cloud, no ads, no tracking. Device sessions use an encrypted connection pinned to your PC. Optional media lookups contact external services as described in [Privacy](PRIVACY.md). The main apps support English and German. Some Continue controls are currently English only.
+No account, no cloud, no ads, no tracking. Device sessions use an encrypted connection pinned to your PC. Optional media lookups contact external services as described in [Privacy](PRIVACY.md). The apps are in English and German; the player for PC recordings is still English only.
 
 ### Continue preview for Baton users
 
@@ -67,15 +67,15 @@ Without Power mode everything else works: the clipboard syncs while Pairly is op
 </details>
 
 <details>
-<summary><b>Two looks</b></summary>
+<summary><b>Look</b></summary>
 
-Both apps come in two styles you can switch between under **Settings → Appearance → Style**: **Glass** (clear panes, crisp type) and **Clay** (soft shapes, friendly), each with eight accent colors. Both follow your system's light and dark mode.
+Both apps look like part of the system they run on: Windows 11's own controls and font on the PC, Material 3 on the phone. They follow the system's light and dark mode and its accent color. **Settings → Appearance** has eight more colors.
 </details>
 
 ## Help
 
 - **The phone can't find the PC.** Make sure both are on the same Wi-Fi (not a guest network), and allow Pairly through the Windows firewall for **private** networks when Windows asks.
-- **The connection drops in the background.** Allow Pairly to run without battery restrictions. The app has a button for it under **Features → Background**.
+- **The connection drops in the background.** Allow Pairly to run without battery restrictions. The app has a button for it under **Settings → Phone features → Stay connected**.
 - More answers are in **Help** inside both apps. Found a bug? [Open an issue](https://github.com/TheTobiTiger02/Pairly/issues).
 
 ---
@@ -114,7 +114,7 @@ Launch only `Pairly.Windows.exe`; it owns the embedded host.
 
 ### Design
 
-Both apps share the Glass and Clay styles with a graphite dark mode: a bottom bar on Android, a navigation pane on Windows. CI renders every Android screen in light and dark, English, German and at the largest font size, and every Windows page in light and dark (`--render-screenshots`), and attaches them to each run as the `android-screenshots` and `windows-screenshots` artifacts.
+Each app follows its platform, with a graphite dark mode: Material 3 with a bottom bar (Home, Remote, Settings) on Android, Fluent with a navigation rail on Windows. CI renders every Android screen in light and dark, English, German and at the largest font size, and every Windows page in light and dark (`--render-screenshots`), and attaches them to each run as the `android-screenshots` and `windows-screenshots` artifacts.
 
 <img src="docs/screenshots/android-designs.png" width="520" alt="Pairly on Android in light and dark mode">
 

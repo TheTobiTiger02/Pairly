@@ -9,12 +9,16 @@ import android.provider.MediaStore
 import android.util.Log
 import android.webkit.MimeTypeMap
 import android.widget.Toast
+import dev.pairly.android.R
 import dev.pairly.android.continuity.handoff.Launcher
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.link.PinnedTls
 import dev.pairly.android.continuity.protocol.FileOfferPayload
 import dev.pairly.android.continuity.protocol.FileResultPayload
 import dev.pairly.android.continuity.protocol.MessageTypes
+import dev.pairly.android.features.files.IncomingFile
+import dev.pairly.android.features.files.IncomingFiles
+import dev.pairly.android.ui.tr
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import okhttp3.Request
@@ -27,28 +31,39 @@ object FileTransfers {
     fun onOffer(context: Context, offer: FileOfferPayload) {
         val token = offer.token ?: return
         val app = context.applicationContext
+        // Asked for in the file list: go on with that row. Sent by the PC on its own: a new one.
+        val id = PcFiles.answered(offer.name) ?: offer.transferId.also { IncomingFiles.begin(IncomingFile(it, offer.name, offer.size)) }
         io.execute {
-            val saved = runCatching { download(app, offer, token) }
+            if (IncomingFiles.isCancelled(id)) {
+                Link.send(MessageTypes.FILE_RESULT, FileResultPayload(offer.transferId, false))
+                return@execute
+            }
+            val saved = runCatching { download(app, id, offer, token) }
                 .onFailure { Log.w(TAG, "Download failed", it) }.getOrNull()
             Link.send(MessageTypes.FILE_RESULT, FileResultPayload(offer.transferId, saved != null))
             if (saved == null) {
-                toast(app, "${offer.name} from your PC didn't arrive.")
+                val stopped = IncomingFiles.isCancelled(id)
+                IncomingFiles.failed(id)
+                if (!stopped) toast(app, app.tr(R.string.transfer_not_arrived, offer.name))
                 return@execute
             }
             val (uri, mime) = saved
+            IncomingFiles.saved(id, offer.name, uri, mime)
             val open = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (dev.pairly.android.continuity.enabled(app, "autoOpen") && mime.substringBefore('/') in setOf("image", "video", "audio"))
                 Launcher.start(app, open, offer.name)
-            else toast(app, "Downloaded ${offer.name}")
+            else toast(app, app.tr(R.string.transfer_downloaded, offer.name))
         }
     }
 
-    private fun download(context: Context, offer: FileOfferPayload, token: String): Pair<Uri, String> {
+    private fun download(context: Context, id: String, offer: FileOfferPayload, token: String): Pair<Uri, String> {
         if (android.os.Build.VERSION.SDK_INT < 29) error("Downloads require Android 10")
         val mime = mimeFor(offer.name, offer.mime)
         val resolver = context.contentResolver
         val request = Request.Builder().url("https://${Link.pcAddress}:${Link.FILE_PORT}/continuity/files/$token").build()
-        client().newCall(request).execute().use { response ->
+        val call = client().newCall(request)
+        IncomingFiles.receiving(id) { call.cancel() }
+        call.execute().use { response ->
             check(response.isSuccessful) { "HTTP ${response.code}" }
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, offer.name)
@@ -58,13 +73,26 @@ object FileTransfers {
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("No room in Downloads")
             try {
-                resolver.openOutputStream(uri)!!.use { output -> response.body!!.byteStream().copyTo(output) }
+                resolver.openOutputStream(uri)!!.use { output -> copy(id, response.body!!.byteStream(), output) }
                 resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
             } catch (e: Exception) {
                 resolver.delete(uri, null, null)
                 throw e
             }
             return uri to mime
+        }
+    }
+
+    private fun copy(id: String, input: java.io.InputStream, output: java.io.OutputStream) {
+        val buffer = ByteArray(128 * 1024)
+        var received = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) return
+            if (IncomingFiles.isCancelled(id)) throw java.io.IOException("Stopped on the phone.")
+            output.write(buffer, 0, read)
+            received += read
+            IncomingFiles.progress(id, received)
         }
     }
 

@@ -37,6 +37,12 @@ object AppUpdater {
         data class Failed(val message: String) : Result
     }
 
+    sealed interface Check {
+        data object UpToDate : Check
+        data class Available(val version: String) : Check
+        data class Failed(val message: String) : Check
+    }
+
     private data class Release(val version: String, val apkUrl: String)
 
     /** Background check; debug builds are signed differently and never self-update. */
@@ -48,6 +54,20 @@ object AppUpdater {
         prefs.edit().putLong(KEY_LAST_CHECK, now).apply()
         val result = checkAndInstall(context)
         if (result is Result.Failed) Log.w(TAG, "Update check failed: ${result.message}")
+    }
+
+    /** Looks for a newer version without touching anything. */
+    suspend fun check(): Check = withContext(Dispatchers.IO) {
+        try {
+            val release = fetchLatestRelease()
+            when {
+                release == null -> Check.Failed("No release with $APK_ASSET_NAME found.")
+                isNewerVersion(release.version, BuildConfig.VERSION_NAME) -> Check.Available(release.version.removePrefix("v"))
+                else -> Check.UpToDate
+            }
+        } catch (e: Exception) {
+            Check.Failed(e.message ?: e.javaClass.simpleName)
+        }
     }
 
     suspend fun checkAndInstall(context: Context): Result = withContext(Dispatchers.IO) {

@@ -13,6 +13,24 @@ class StoragePathPolicyTest {
     private val root: File = Files.createTempDirectory("storage-policy-root").toFile()
 
     @Test
+    fun deletesAFolderWithEverythingInItAndNothingElse() {
+        val folder = File(root, "Trip/Day 1").apply { mkdirs() }
+        File(folder, "a.jpg").writeText("a")
+        val beside = File(root, "keep.txt").apply { writeText("keep") }
+        assertTrue(StoragePathPolicy.delete(File(root, "Trip")))
+        assertEquals(false, File(root, "Trip").exists())
+        assertTrue(beside.exists())
+    }
+
+    @Test
+    fun knowsTheRootHoweverItIsWritten() {
+        File(root, "DCIM").mkdirs()
+        assertTrue(StoragePathPolicy.isRoot(root, root))
+        assertTrue(StoragePathPolicy.isRoot(root, File(root, "DCIM/..")))
+        assertEquals(false, StoragePathPolicy.isRoot(root, File(root, "DCIM")))
+    }
+
+    @Test
     fun blankPathResolvesToRoot() {
         assertEquals(root.canonicalFile, StoragePathPolicy.resolve(root, null))
         assertEquals(root.canonicalFile, StoragePathPolicy.resolve(root, ""))

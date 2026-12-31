@@ -178,14 +178,13 @@ public partial class MainWindow
         BuildAppearancePickers();
     }
 
-    /// <summary>Settings > Appearance: a row of accent swatches in the current mode's tones.</summary>
+    /// <summary>Settings > Appearance: a row of accent swatches.</summary>
     private void BuildAppearancePickers()
     {
         if (AccentPickerPanel is null)
         {
             return;
         }
-        var dark = ThemeManager.IsDark;
         _syncingChoices = true;
         AccentPickerPanel.Children.Clear();
         var current = _preferences.Accent ?? "System";
@@ -204,7 +203,7 @@ public partial class MainWindow
             {
                 Width = 26,
                 Height = 26,
-                Fill = new System.Windows.Media.SolidColorBrush(ThemeManager.Swatch(accent, dark))
+                Fill = new System.Windows.Media.SolidColorBrush(ThemeManager.Swatch(accent))
             });
             if (accent == "System")
             {
@@ -213,7 +212,7 @@ public partial class MainWindow
                     Text = "\uE790",
                     FontFamily = (System.Windows.Media.FontFamily)FindResource("IconFontFamily"),
                     FontSize = 12,
-                    Foreground = dark ? System.Windows.Media.Brushes.Black : System.Windows.Media.Brushes.White,
+                    Foreground = System.Windows.Media.Brushes.White,
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                     VerticalAlignment = System.Windows.VerticalAlignment.Center
                 });

@@ -113,11 +113,18 @@ enum class Feature(
 
 /** Which features are switched on right now. */
 data class PermissionSnapshot(
+    /** What Android allows. */
     val granted: Set<Feature> = emptySet(),
-    val restricted: RestrictedState = RestrictedState.Allowed
+    val restricted: RestrictedState = RestrictedState.Allowed,
+    /** What the user switched off in Pairly, with or without the permission. */
+    val switchedOff: Set<Feature> = emptySet()
 ) {
-    fun isOn(feature: Feature): Boolean = feature in granted
-    val missing: List<Feature> get() = Feature.setupOrder.filterNot { it in granted }
+    fun isOn(feature: Feature): Boolean = feature in granted && feature !in switchedOff
+    fun isOff(feature: Feature): Boolean = feature in switchedOff
+    fun isAllowed(feature: Feature): Boolean = feature in granted
+
+    /** Still to be allowed. Switched off on purpose is not missing. */
+    val missing: List<Feature> get() = Feature.setupOrder.filterNot { it in granted || it in switchedOff }
 
     companion object {
         fun read(context: Context): PermissionSnapshot {
@@ -137,7 +144,7 @@ data class PermissionSnapshot(
             if (Settings.canDrawOverlays(context)) on += Feature.Mirroring
             if (power.isIgnoringBatteryOptimizations(context.packageName)) on += Feature.Background
             if (ShizukuHelper.helperState.value == ShizukuHelperLifecycle.State.Ready) on += Feature.Clipboard
-            return PermissionSnapshot(on, RestrictedSettings.state(context))
+            return PermissionSnapshot(on, RestrictedSettings.state(context), dev.pairly.android.features.sync.FeatureSwitches.turnedOff(context))
         }
 
         private fun granted(context: Context, permission: String) =

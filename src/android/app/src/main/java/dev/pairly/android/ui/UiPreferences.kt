@@ -12,10 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class UiPrefs(
     val themeMode: ThemeMode = ThemeMode.System,
-    val accent: Accent = Accent.Violet,
+    val accent: Accent = Accent.System,
     val onboardingDone: Boolean = false,
     val onboardingStep: OnboardingStep = OnboardingStep.Welcome,
-    val lastSeenVersion: String = ""
+    val lastSeenVersion: String = "",
+    /** The user put Home's Power mode suggestion away. */
+    val powerOfferDismissed: Boolean = false
 )
 
 /**
@@ -36,19 +38,22 @@ class UiPreferences private constructor(context: Context) {
             accent = readAccent(),
             onboardingDone = prefs.getBoolean(KEY_ONBOARDING_DONE, pairedBefore),
             onboardingStep = enumOr(prefs.getString(KEY_ONBOARDING_STEP, null), OnboardingStep.Welcome),
-            lastSeenVersion = prefs.getString(KEY_LAST_SEEN, "").orEmpty()
+            lastSeenVersion = prefs.getString(KEY_LAST_SEEN, "").orEmpty(),
+            powerOfferDismissed = prefs.getBoolean(KEY_POWER_OFFER, false)
         )
     }
 
     private fun readAccent(): Accent {
-        prefs.getString(KEY_ACCENT, null)?.let { return enumOr(it, Accent.Violet) }
-        // Before accents existed: wallpaper colors were a switch, and the styles of that time carried a color.
-        return when {
-            prefs.getBoolean(KEY_DYNAMIC, false) -> Accent.System
-            prefs.getString(KEY_STYLE, null) == "Daybreak" -> Accent.Coral
-            prefs.getString(KEY_STYLE, null) == "Aurora" -> Accent.Indigo
-            else -> Accent.Violet
-        }
+        val saved = prefs.getString(KEY_ACCENT, null)?.let { enumOr(it, Accent.System) }
+            // Before accents existed, the styles of that time carried a color.
+            ?: when (prefs.getString(KEY_STYLE, null)) {
+                "Daybreak" -> Accent.Coral
+                "Aurora" -> Accent.Indigo
+                else -> Accent.System
+            }
+        // Violet used to be the default and was saved along with every other change, so it says
+        // nothing about what the user picked. Now the phone's own colors are the default.
+        return if (saved == Accent.Violet && prefs.getInt(KEY_LOOK, 1) < LOOK) Accent.System else saved
     }
 
     fun update(change: (UiPrefs) -> UiPrefs) {
@@ -57,10 +62,12 @@ class UiPreferences private constructor(context: Context) {
         prefs.edit()
             .putString(KEY_THEME, next.themeMode.name)
             .putString(KEY_ACCENT, next.accent.name)
+            .putInt(KEY_LOOK, LOOK)
             .remove(KEY_DYNAMIC)
             .putBoolean(KEY_ONBOARDING_DONE, next.onboardingDone)
             .putString(KEY_ONBOARDING_STEP, next.onboardingStep.name)
             .putString(KEY_LAST_SEEN, next.lastSeenVersion)
+            .putBoolean(KEY_POWER_OFFER, next.powerOfferDismissed)
             .apply()
     }
 
@@ -69,9 +76,13 @@ class UiPreferences private constructor(context: Context) {
         private const val KEY_STYLE = "app_style"
         private const val KEY_DYNAMIC = "dynamic_color"
         private const val KEY_ACCENT = "accent"
+        private const val KEY_LOOK = "look"
+        /** The Native design. */
+        private const val LOOK = 2
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_ONBOARDING_STEP = "onboarding_step"
         private const val KEY_LAST_SEEN = "last_seen_version"
+        private const val KEY_POWER_OFFER = "power_offer_dismissed"
 
         @Volatile private var instance: UiPreferences? = null
 

@@ -1,10 +1,10 @@
-"""Side-by-side sheets of Pairly's design (Aurora style) in light and dark mode.
+"""Side-by-side sheets of Pairly's design in light and dark mode.
 
   python tools/design-compare/compare.py --android src/android/app/build/outputs/roborazzi \
       --windows artifacts/windows-screenshots --out docs/design-comparison
 
 Android input: the Roborazzi output (`./gradlew :app:recordRoborazziDebug`), one folder per case
-(light-en, dark-en, light-de, light-de-large). Windows input: `Pairly.Windows.exe --render-screenshots <folder>`.
+(light-en, dark-en, light-de, light-de-teal-large). Windows input: `Pairly.Windows.exe --render-screenshots <folder>`.
 Either input is optional.
 """
 import argparse
@@ -12,8 +12,8 @@ import os
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ANDROID_SCREENS = [
-    ("home", "Home"), ("onboarding-00-welcome", "Setup: welcome"), ("onboarding-04-powermode", "Setup: Power mode"), ("onboarding-05-permissions", "Setup: permissions"),
-    ("features", "Features"), ("feature-blocked", "When Android blocks a permission"), ("settings", "Settings"),
+    ("home-busy", "Home"), ("remote", "Remote"), ("onboarding-00-welcome", "Setup: welcome"), ("onboarding-04-powermode", "Setup: Power mode"), ("onboarding-05-permissions", "Setup: permissions"),
+    ("features", "Phone features"), ("continue-settings", "Continue"), ("connection-check", "Connection check"), ("feature-blocked", "When Android blocks a permission"), ("settings", "Settings"),
 ]
 BG = (241, 243, 247)
 INK = (24, 26, 33)
@@ -84,16 +84,16 @@ def android(root, out):
     def shot(case, screen):
         return os.path.join(root, case, f"{screen}.png")
 
-    sheet("Pairly on Android", "The Glass design in light and dark mode.", ["Home", "Settings"],
-          [(label, [shot(case, "home"), shot(case, "settings")]) for case, label in (("light-en", "Light"), ("dark-en", "Dark"))],
+    sheet("Pairly on Android", "Light and dark mode.", ["Home", "Remote", "Settings"],
+          [(label, [shot(case, "home-busy"), shot(case, "remote"), shot(case, "settings")]) for case, label in (("light-en", "Light"), ("dark-en", "Dark"))],
           os.path.join(out, "android-00-overview.png"))
     for index, (screen, name) in enumerate(ANDROID_SCREENS, start=1):
         sheet(name, "Light and dark mode.", ["Light", "Dark"], [("", [shot("light-en", screen), shot("dark-en", screen)])],
               os.path.join(out, f"android-{index:02d}-{screen}.png"), width=300)
     sheet("English, German and the largest font size", "Light mode: the same screens in English, in German, and in German at 200% font size.",
           ["Home", "Permission step", "Settings"],
-          [(label, [shot(case, s) for s in ("home", "onboarding-05-notifications", "settings")])
-           for case, label in (("light-en", "English"), ("light-de", "Deutsch"), ("light-de-large", "200 %"))],
+          [(label, [shot(case, s) for s in ("home-busy", "onboarding-05-permissions", "settings")])
+           for case, label in (("light-en", "English"), ("light-de", "Deutsch"), ("light-de-teal-large", "200 %"))],
           os.path.join(out, "android-20-languages-and-font-size.png"), width=260)
 
 

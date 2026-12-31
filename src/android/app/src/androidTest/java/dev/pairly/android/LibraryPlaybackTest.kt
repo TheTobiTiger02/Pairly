@@ -114,7 +114,7 @@ class LibraryPlaybackTest {
             }
             if (transfer) {
                 ActivityScenario.launch(ComponentActivity::class.java).use { screen ->
-                    screen.onActivity { it.setContent { ContinueScreen(null) } }
+                    screen.onActivity { it.setContent { ContinueScreen({}, {}) } }
                     compose.waitUntil(20000) {
                         compose.onAllNodes(hasText("Test recording") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
                     }

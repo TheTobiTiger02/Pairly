@@ -292,6 +292,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The notes for the installed version, on request. */
+    fun openWhatsNew(unavailable: () -> Unit) {
+        val version = BuildConfig.VERSION_NAME.substringBefore('-')
+        viewModelScope.launch {
+            val notes = ReleaseNotes.fetch(version)
+            if (notes == null) unavailable() else mutableWhatsNew.value = WhatsNew(version, notes)
+        }
+    }
+
+    fun setFeature(feature: dev.pairly.android.ui.features.Feature, on: Boolean) {
+        dev.pairly.android.features.sync.FeatureSwitches.set(app, feature, on)
+        refresh()
+    }
+
     fun dismissWhatsNew() {
         mutableWhatsNew.value?.let { shown -> preferences.update { it.copy(lastSeenVersion = shown.version) } }
         mutableWhatsNew.value = null

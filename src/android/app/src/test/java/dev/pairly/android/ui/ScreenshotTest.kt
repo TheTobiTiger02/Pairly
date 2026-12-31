@@ -2,15 +2,38 @@ package dev.pairly.android.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.pairly.android.continuity.protocol.Activity
+import dev.pairly.android.continuity.protocol.ActivityApp
+import dev.pairly.android.continuity.protocol.ActivityKind
+import dev.pairly.android.continuity.protocol.PcStatePayload
+import dev.pairly.android.continuity.protocol.Playback
+import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.continuity.remote.PcWindowsContent
+import dev.pairly.android.continuity.remote.RemoteContent
+import dev.pairly.android.continuity.remote.RemoteState
+import dev.pairly.android.continuity.remote.RemoteViews
+import dev.pairly.android.continuity.ui.ActivityCard
+import dev.pairly.android.continuity.ui.ContinueScreen
+import dev.pairly.android.continuity.ui.ContinueSettingsScreen
+import dev.pairly.android.continuity.ui.RemoteControl
+import dev.pairly.android.features.clipboard.RecentClips
+import dev.pairly.android.features.files.IncomingFile
+import dev.pairly.android.features.files.IncomingFiles
+import dev.pairly.android.network.ConnectionCheck.Outcome
+import dev.pairly.android.network.ConnectionCheck.Step
+import dev.pairly.android.network.ConnectionCheck.Verdict
 import dev.pairly.android.network.ConnectionPhase
 import dev.pairly.android.network.ConnectionState
 import dev.pairly.android.network.DiscoveredPc
@@ -18,8 +41,14 @@ import dev.pairly.android.ui.components.PairlyBackground
 import dev.pairly.android.ui.features.Feature
 import dev.pairly.android.ui.features.FeatureDetailCallbacks
 import dev.pairly.android.ui.features.FeatureDetailScreen
+import dev.pairly.android.ui.features.FeaturesScreen
+import dev.pairly.android.ui.features.PairScreen
 import dev.pairly.android.ui.features.PermissionSnapshot
+import dev.pairly.android.ui.features.PowerScreen
+import dev.pairly.android.ui.features.RestrictedSettings
+import dev.pairly.android.ui.features.RestrictedState
 import dev.pairly.android.ui.features.ShizukuGuideScreen
+import dev.pairly.android.ui.help.CheckResult
 import dev.pairly.android.ui.help.HelpCallbacks
 import dev.pairly.android.ui.help.HelpScreen
 import dev.pairly.android.ui.navigation.MainShell
@@ -29,11 +58,10 @@ import dev.pairly.android.ui.onboarding.OnboardingStep
 import dev.pairly.android.ui.onboarding.PairingCallbacks
 import dev.pairly.android.ui.settings.SettingsCallbacks
 import dev.pairly.android.ui.settings.SettingsScreen
-import dev.pairly.android.ui.features.RestrictedSettings
-import dev.pairly.android.ui.features.RestrictedState
 import dev.pairly.android.ui.theme.Accent
 import dev.pairly.android.ui.theme.PairlyTheme
 import dev.pairly.android.ui.theme.ThemeMode
+import dev.pairly.android.ui.transfers.TransfersScreen
 import dev.pairly.android.ui.whatsnew.WhatsNewContent
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +101,7 @@ class ScreenshotTest(private val case: Case) {
             Case(ThemeMode.Light, "en", accent = Accent.Pink),
             Case(ThemeMode.Dark, "en", accent = Accent.Amber),
             Case(ThemeMode.Light, "de"),
+            Case(ThemeMode.Dark, "de"),
             Case(ThemeMode.Light, "de", fontScale = 2f, accent = Accent.Teal)
         )
     }
@@ -118,7 +147,7 @@ class ScreenshotTest(private val case: Case) {
         OnboardingScreen(step, state, pairing, LocaleText.Language.System, {}, {}, {})
     }
 
-    private val shell = ShellCallbacks(pairing, {}, {}, {}, {}, {}, { "" }, { true }, {}, {}, {}, {}, {}, {})
+    private val shell = ShellCallbacks(pairing, {}, {}, {}, {}, {}, { "" }, { true }, {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
     private val prefs get() = UiPrefs(themeMode = case.mode)
 
     @Test fun onboardingWelcome() = onboarding(OnboardingStep.Welcome)
@@ -134,6 +163,81 @@ class ScreenshotTest(private val case: Case) {
     @Test fun homeReconnecting() = capture("home-reconnecting") {
         MainShell(connected.copy(connection = ConnectionState(ConnectionPhase.Reconnecting, "Your PC isn’t reachable yet. Retrying automatically…")), prefs, LocaleText.Language.System, shell)
     }
+    /** Someone who uses it daily: everything on, something playing on the PC, files that came and went. */
+    @Test fun homeBusy() {
+        val now = System.currentTimeMillis()
+        receivedFile()
+        RecentClips.text("https://example.com/recipes/potato-soup", now - 4 * 60_000)
+        try {
+            capture("home-busy") {
+                MainShell(
+                    connected.copy(permissions = PermissionSnapshot(Feature.entries.toSet(), switchedOff = setOf(Feature.Calls)), shizuku = powerOn),
+                    prefs, LocaleText.Language.System, shell
+                )
+            }
+        } finally {
+            IncomingFiles.clearFinished()
+        }
+    }
+    @Test fun activityCards() = capture("activity-cards") {
+        Screen {
+            androidx.compose.foundation.layout.Column(
+                Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                ActivityCard(playing, "Playing on your PC", "Watch here", Icons.Rounded.PlayArrow, {}, remote = RemoteControl { _, _, _ -> }, showVolume = true)
+                ActivityCard(page, "Open on this phone", "Continue on PC", Icons.Rounded.Computer, {})
+            }
+        }
+    }
+    private fun receivedFile() {
+        IncomingFiles.begin(IncomingFile("a", "Contract.pdf", 240_000, mime = "application/pdf"))
+        IncomingFiles.saved("a", "Contract.pdf", null, "application/pdf")
+    }
+    private val playing = Activity(
+        id = "a", deviceId = "pc", kind = ActivityKind.WebMedia, title = "How a mechanical watch works", subtitle = "Bartosz Ciechanowski",
+        app = ActivityApp("YouTube", "chrome.exe"), updatedAt = Wire.time(), volume = 0.6,
+        playback = Playback(272_000, 1_140_000, playing = false, capturedAt = Wire.time())
+    )
+    private val page = Activity(id = "b", deviceId = "phone", kind = ActivityKind.WebPage, title = "Potato soup with marjoram", app = ActivityApp("Chrome", "com.android.chrome"), updatedAt = Wire.time(), url = "https://example.com")
+    private val powerOn = ShizukuStatus(developerOptions = true, wirelessDebugging = true, installed = true, running = true, allowed = true)
+
+    @Test fun remote() = capture("remote") { Screen { RemoteContent(RemoteState(true, 0xFFFF, "How a mechanical watch works", "YouTube", true, PcStatePayload(volume = 0.4))) {} } }
+    @Test fun remoteOffline() = capture("remote-offline") { Screen { RemoteContent(RemoteState(false, 0)) {} } }
+    @Test fun remoteNotAllowed() = capture("remote-not-allowed") { Screen { RemoteContent(RemoteState(true, 0)) {} } }
+    @Test fun pcWindows() = capture("pc-windows") {
+        Screen {
+            PcWindowsContent(
+                RemoteViews.Page(
+                    desktop = true,
+                    targets = listOf(
+                        RemoteViews.Target("w1", "Budget 2027 - Excel", true), RemoteViews.Target("w2", "Inbox - Outlook", true),
+                        RemoteViews.Target("a1", "Calculator", false), RemoteViews.Target("a2", "Notepad", false), RemoteViews.Target("a3", "Paint", false)
+                    )
+                ), {}, {}
+            )
+        }
+    }
+    @Test fun connectionCheck() = capture("connection-check") {
+        Screen {
+            androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                CheckResult(
+                    mapOf(Step.Network to Outcome.Ok, Step.Discovery to Outcome.Ok, Step.Session to Outcome.Failed, Step.Streams to Outcome.Failed),
+                    Verdict.SessionBlocked, false
+                ) {}
+            }
+        }
+    }
+    @Test fun features() = capture("features") { Screen { FeaturesScreen(connected.copy(permissions = PermissionSnapshot(Feature.entries.toSet() - Feature.Files, switchedOff = setOf(Feature.Calls))), {}, {}) } }
+    @Test fun featureOn() = capture("feature-on") { Screen { FeatureDetailScreen(Feature.Notifications, connected, detailCallbacks) } }
+    @Test fun power() = capture("power") { Screen { PowerScreen(connected.copy(shizuku = powerOn), {}, {}, {}, {}) } }
+    @Test fun continueSettings() = capture("continue-settings") { Screen { ContinueSettingsScreen(connected.permissions, false) {} } }
+    @Test fun continuePage() = capture("continue") { Screen { ContinueScreen({}) {} } }
+    @Test fun transfers() {
+        receivedFile()
+        try { capture("transfers") { Screen { TransfersScreen {} } } } finally { IncomingFiles.clearFinished() }
+    }
+    @Test fun pairWithCode() = capture("pair-code") { Screen { PairScreen(unpaired, pairing, {}, typeCode = true, openCheck = {}) } }
+
     @Test fun featureBlocked() {
         RestrictedSettings.attempted[Feature.Messages] = true
         try {
@@ -157,12 +261,12 @@ class ScreenshotTest(private val case: Case) {
     }
     @Test fun clipboard() = capture("feature-clipboard") { Screen { FeatureDetailScreen(Feature.Clipboard, connected, detailCallbacks) } }
     @Test fun shizukuGuide() = capture("shizuku-guide") { Screen { ShizukuGuideScreen(connected) {} } }
-    @Test fun help() = capture("help") { Screen { HelpScreen(HelpCallbacks({}, {}, null)) } }
+    @Test fun help() = capture("help") { Screen { HelpScreen(HelpCallbacks({}, {}, {}, {}, {})) } }
     @Test fun settings() = capture("settings") {
         Screen {
             SettingsScreen(
                 connected, prefs, LocaleText.Language.System,
-                SettingsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+                SettingsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
             )
         }
     }
@@ -178,5 +282,5 @@ class ScreenshotTest(private val case: Case) {
         Screen { WhatsNewContent(WhatsNew("1.6.0", listOf("Send files and photos to your PC from the share sheet", "A calmer glass design", "Clearer setup when Android blocks a permission"))) {} }
     }
 
-    private val detailCallbacks = FeatureDetailCallbacks({}, {}, { "" }, { true }, {})
+    private val detailCallbacks = FeatureDetailCallbacks({}, {}, { "" }, { true }, {}, { _, _ -> })
 }

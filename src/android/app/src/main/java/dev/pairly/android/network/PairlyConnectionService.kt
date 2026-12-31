@@ -24,6 +24,7 @@ import dev.pairly.android.MainActivity
 import dev.pairly.android.R
 import dev.pairly.android.features.share.FileShareSender
 import dev.pairly.android.ui.LocaleText
+import dev.pairly.android.ui.features.Feature
 import dev.pairly.android.diagnostics.LinkDiagnostics
 import dev.pairly.android.features.apps.AppCatalog
 import dev.pairly.android.features.files.FileReceiver
@@ -1062,6 +1063,7 @@ class PairlyConnectionService : Service() {
                         ClipboardSyncController.ordering.apply(delivery, itemId, hash, identity) {
                             clipboard.copyTextFromPc(text, itemId, hash)
                             ClipboardSyncController.appliedContent(this@PairlyConnectionService, null, itemId, hash, identity)
+                            dev.pairly.android.features.clipboard.RecentClips.text(text)
                         }
                     }.getOrDefault(false)
                     sendClipboardAck(itemId, relaySequence, if (applied) "applied" else "failed", if (applied) "Clipboard text applied on Android." else "Clipboard text was superseded or could not be applied.")
@@ -1191,6 +1193,7 @@ class PairlyConnectionService : Service() {
                         val uri = FileProvider.getUriForFile(this@PairlyConnectionService, "$packageName.clipboard-files", cacheFile)
                         clipboard.copyImageFromPc(uri, transfer.itemId, transfer.contentHash)
                         ClipboardSyncController.appliedContent(this@PairlyConnectionService, cacheFile.absolutePath, transfer.itemId, transfer.contentHash, identity)
+                        dev.pairly.android.features.clipboard.RecentClips.image()
                     }
                 }.getOrDefault(false)
                 if (!applied) cacheFile.delete()
@@ -1239,6 +1242,10 @@ class PairlyConnectionService : Service() {
             kind != "thumb"
         val requestedChunkSize = payload?.optInt("maxChunkSize", MEDIA_TRANSFER_CHUNK_BYTES)
             ?: MEDIA_TRANSFER_CHUNK_BYTES
+        if (!featureOn(Feature.Photos)) {
+            sendMediaContentError(requestId, mediaId, kind, "Photos are switched off on the phone.")
+            return "Photos are switched off."
+        }
         val scheduled = FeatureSyncController.executeMediaIo mediaTask@{
             if (!PairlyConnection.isReady) return@mediaTask
             if (useChunkedTransfer) {
@@ -1482,7 +1489,7 @@ class PairlyConnectionService : Service() {
         val actionId = payload?.optString("actionId").orEmpty()
         val replyText = payload?.optString("replyText").orEmpty()
         val requestId = payload?.optString("requestId").orEmpty()
-        val sent = when (actionId) {
+        val sent = featureOn(Feature.Notifications) && when (actionId) {
             "dismiss" -> LastNotificationRelay.dismiss(notificationId)
             "reply" -> LastNotificationRelay.reply(this, notificationId, replyText)
             else -> LastNotificationRelay.performAction(this, notificationId, actionId, replyText)
@@ -1517,6 +1524,11 @@ class PairlyConnectionService : Service() {
 
         if (sessionId.isBlank() || ticket.isBlank() || host.isBlank() || port <= 0) {
             return "Stream open was missing connection data"
+        }
+
+        if (!featureOn(Feature.Mirroring)) {
+            sendMirrorStatus(sessionId, payload.optString("pcSessionId"), "Showing the phone's screen is switched off in Pairly on the phone.", state = "denied")
+            return "Screen sharing is switched off."
         }
 
         val codecs = payload.optJSONArray("supportedCodecs")
@@ -1636,12 +1648,15 @@ class PairlyConnectionService : Service() {
         return "Keyframe requested"
     }
 
+    /** The user's own switch for a phone feature (Settings, Phone features). */
+    private fun featureOn(feature: Feature): Boolean = dev.pairly.android.features.sync.FeatureSwitches.isOn(this, feature)
+
     private fun handleSmsSend(envelope: JSONObject): String {
         val payload = envelope.optJSONObject("payload")
         val requestId = payload?.optString("requestId").orEmpty()
         val address = payload?.optString("address").orEmpty()
         val body = payload?.optString("body").orEmpty()
-        val hasPermission = FeaturePermissionState.hasSmsAccess(this)
+        val hasPermission = featureOn(Feature.Messages) && FeaturePermissionState.hasSmsAccess(this)
         val sent = hasPermission && sms.sendText(address = address, body = body)
         val message = if (!hasPermission) {
             "SMS permission is not granted on Android."
@@ -1683,15 +1698,15 @@ class PairlyConnectionService : Service() {
      * this is a state transition rather than a free-text status: the PC needs to distinguish
      * "waiting for consent" from "failed" to decide whether to keep the window open.
      */
-    private fun sendMirrorStatus(sessionId: String, pcSessionId: String, message: String) {
+    private fun sendMirrorStatus(sessionId: String, pcSessionId: String, message: String, state: String = "needs_user_action") {
         PairlyConnection.send(
             ProtocolJson.mirrorState(
                 deviceId = settings.deviceId,
                 sessionId = sessionId,
                 targetDeviceId = pcSessionId,
-                state = "needs_user_action",
+                state = state,
                 reason = message,
-                needsUserAction = true
+                needsUserAction = state == "needs_user_action"
             )
         )
     }
@@ -2234,6 +2249,7 @@ class PairlyConnectionService : Service() {
         val y = payload.optDouble("y", -1.0)
         val key = payload.optString("key")
 
+        if (!featureOn(Feature.RemoteControl)) return
         val serviceInstance = dev.pairly.android.features.control.PairlyAccessibilityService.instance
         if (serviceInstance == null) {
             android.util.Log.w("PairlyService", "Accessibility service is not active")
@@ -2279,7 +2295,7 @@ class PairlyConnectionService : Service() {
     private fun handleCallAction(envelope: JSONObject): String {
         val action = envelope.optJSONObject("payload")?.optString("action").orEmpty()
         val telecom = getSystemService(android.telecom.TelecomManager::class.java)
-        val canControl = ContextCompat.checkSelfPermission(this, android.Manifest.permission.ANSWER_PHONE_CALLS) ==
+        val canControl = featureOn(Feature.Calls) && ContextCompat.checkSelfPermission(this, android.Manifest.permission.ANSWER_PHONE_CALLS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
         return try {
             when (action) {
@@ -2321,7 +2337,7 @@ class PairlyConnectionService : Service() {
         StoragePathPolicy.resolve(android.os.Environment.getExternalStorageDirectory(), path)
 
     private fun hasAllFilesAccess(): Boolean {
-        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        return featureOn(Feature.Files) && if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             android.os.Environment.isExternalStorageManager()
         } else {
             androidx.core.content.ContextCompat.checkSelfPermission(
@@ -2481,14 +2497,24 @@ class PairlyConnectionService : Service() {
                     return@launch
                 }
 
-                val deleted = file.delete()
+                if (StoragePathPolicy.isRoot(android.os.Environment.getExternalStorageDirectory(), file)) {
+                    PairlyConnection.send(ProtocolJson.commandResult(settings.deviceId, requestId, "storage.delete", false, "The phone's storage itself can't be deleted."))
+                    return@launch
+                }
+
+                val folder = file.isDirectory
+                val deleted = StoragePathPolicy.delete(file)
                 PairlyConnection.send(
                     ProtocolJson.commandResult(
                         settings.deviceId,
                         requestId,
                         "storage.delete",
                         deleted,
-                        if (deleted) "File deleted." else "Failed to delete file."
+                        when {
+                            deleted -> if (folder) "Folder deleted." else "File deleted."
+                            folder -> "Some files in the folder could not be deleted."
+                            else -> "Failed to delete file."
+                        }
                     )
                 )
             } catch (e: Exception) {
@@ -2498,13 +2524,13 @@ class PairlyConnectionService : Service() {
     }
 
     private fun sendCallRingingInternal(sessionId: String, caller: String) {
-        if (!PairlyConnection.isConnected) return
+        if (!PairlyConnection.isConnected || !featureOn(Feature.Calls)) return
         PairlyConnection.send(ProtocolJson.envelope("call.ringing", settings.deviceId, callPayload(sessionId, caller)))
     }
 
     private fun sendCallActiveInternal(sessionId: String, caller: String) {
         restoreRingerAfterCall()
-        if (!PairlyConnection.isConnected) return
+        if (!PairlyConnection.isConnected || !featureOn(Feature.Calls)) return
         PairlyConnection.send(ProtocolJson.envelope("call.active", settings.deviceId, callPayload(sessionId, caller)))
     }
 

@@ -35,41 +35,23 @@ import dev.pairly.android.ui.components.CheckBadge
 import dev.pairly.android.ui.components.FeatureIcon
 import dev.pairly.android.ui.components.NumberedSteps
 import dev.pairly.android.ui.components.PairlyCard
-import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.components.PrimaryButton
 import dev.pairly.android.ui.components.QuietButton
-import dev.pairly.android.ui.components.StatusPill
-import dev.pairly.android.ui.navigation.sharedElement
 import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.Space
-
-/** Header with the feature's icon, name and whether it is on. */
-@Composable
-fun FeatureHeader(feature: Feature, granted: Boolean, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        FeatureIcon(feature.icon(), size = 64.dp, highlighted = granted, modifier = Modifier.sharedElement("icon-${feature.key}"))
-        Spacer(Modifier.height(Space.l))
-        Text(stringResource(feature.title), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(Space.s))
-        StatusPill(
-            stringResource(if (granted) R.string.permission_on else R.string.permission_off),
-            if (granted) PillTone.Positive else PillTone.Neutral
-        )
-    }
-}
 
 /**
  * What a feature does, why it needs its permission, and how to turn it on. Shared by the feature
  * screens and onboarding so both explain it the same way.
  */
 @Composable
-fun FeatureSetupContent(feature: Feature, permissions: PermissionSnapshot, modifier: Modifier = Modifier, showAction: Boolean = true) {
+fun FeatureSetupContent(feature: Feature, permissions: PermissionSnapshot, modifier: Modifier = Modifier, showAction: Boolean = true, showDescription: Boolean = true) {
     val actions = LocalFeatureActions.current
     val granted = permissions.isOn(feature)
     val blocked = isBlockedByAndroid(feature, permissions)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.l)) {
-        Text(stringResource(feature.description), style = MaterialTheme.typography.bodyLarge)
+        if (showDescription) Text(stringResource(feature.description), style = MaterialTheme.typography.bodyLarge)
         PairlyCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.Top) {
                 Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

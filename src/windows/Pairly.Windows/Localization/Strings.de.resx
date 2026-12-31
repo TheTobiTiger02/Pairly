@@ -26,7 +26,7 @@
   <data name="allow_screen_capture_on_the_phone_if_it_asks" xml:space="preserve"><value>Erlaube die Bildschirmaufnahme auf dem Handy, wenn es fragt.</value></data>
   <data name="android_blocked_opening_turn_on_remote_contr" xml:space="preserve"><value>Android hat das Öffnen von {0} blockiert. Schalte auf dem Handy die Fernsteuerung ein (die Pairly-Bedienungshilfe) und versuche es erneut.</value></data>
   <data name="android_may_request_screen_capture_approval" xml:space="preserve"><value>Android kann beim Start einer neuen Übertragung nach der Erlaubnis zur Bildschirmaufnahme fragen. Beim erneuten Verbinden mit einer laufenden Übertragung musst du nicht neu koppeln.</value></data>
-  <data name="android_only_lets_the_app_on_screen_read_the" xml:space="preserve"><value>Android lässt nur die App im Vordergrund die Zwischenablage lesen. Richte in Pairly auf dem Handy unter Funktionen &gt; Gemeinsame Zwischenablage die Synchronisierung im Hintergrund ein. Sie nutzt die kostenlose App Shizuku.</value></data>
+  <data name="android_only_lets_the_app_on_screen_read_the" xml:space="preserve"><value>Android lässt nur die App im Vordergrund die Zwischenablage lesen. Richte in Pairly auf dem Handy unter Einstellungen &gt; Handyfunktionen &gt; Gemeinsame Zwischenablage die Synchronisierung im Hintergrund ein. Sie nutzt die kostenlose App Shizuku.</value></data>
   <data name="answer" xml:space="preserve"><value>Annehmen</value></data>
   <data name="answer_messages_right_where_the_notification" xml:space="preserve"><value>Beantworte Nachrichten direkt dort, wo die Benachrichtigung erscheint.</value></data>
   <data name="answers_to_common_questions_and_ways_to_get" xml:space="preserve"><value>Antworten auf häufige Fragen und Wege, Pairly noch einmal kennenzulernen.</value></data>
@@ -240,7 +240,7 @@
   <data name="how_do_i_add_another_phone" xml:space="preserve"><value>Wie füge ich ein weiteres Handy hinzu?</value></data>
   <data name="hr_ago" xml:space="preserve"><value>vor {0} Std.</value></data>
   <data name="image" xml:space="preserve"><value>Bild</value></data>
-  <data name="in_pairly_on_your_phone_tap_scan_qr_code_or" xml:space="preserve"><value>Tippe in Pairly auf deinem Handy auf QR-Code scannen. Oder gib diesen Code ein:</value></data>
+  <data name="in_pairly_on_your_phone_tap_scan_qr_code_or" xml:space="preserve"><value>Tippe in Pairly auf deinem Handy auf Code scannen. Oder gib diesen Code ein:</value></data>
   <data name="incoming_call" xml:space="preserve"><value>Eingehender Anruf</value></data>
   <data name="incoming_call_silenced" xml:space="preserve"><value>Eingehender Anruf (stumm)</value></data>
   <data name="install_pairly_on_your_phone" xml:space="preserve"><value>Installiere Pairly auf deinem Handy</value></data>
@@ -321,7 +321,7 @@
   <data name="notifications_or_messages_don_t_show_up" xml:space="preserve"><value>Benachrichtigungen oder Nachrichten erscheinen nicht</value></data>
   <data name="offline" xml:space="preserve"><value>Offline</value></data>
   <data name="oldest_first" xml:space="preserve"><value>Älteste zuerst</value></data>
-  <data name="on_the_phone_let_pairly_run_in_the_backgroun" xml:space="preserve"><value>Erlaube Pairly auf dem Handy unter Funktionen &gt; Verbunden bleiben, im Hintergrund zu laufen. Lass Pairly auf diesem PC unter Einstellungen &gt; Allgemein im Infobereich weiterlaufen.</value></data>
+  <data name="on_the_phone_let_pairly_run_in_the_backgroun" xml:space="preserve"><value>Erlaube Pairly auf dem Handy unter Einstellungen &gt; Handyfunktionen &gt; Verbunden bleiben, im Hintergrund zu laufen. Lass Pairly auf diesem PC unter Einstellungen &gt; Allgemein im Infobereich weiterlaufen.</value></data>
   <data name="onboarding_done_no_phone_body" xml:space="preserve"><value>Du kannst dein Handy jederzeit auf der Startseite hinzufügen. Das dauert etwa eine Minute.</value></data>
   <data name="onboarding_done_no_phone_title" xml:space="preserve"><value>Alles bereit</value></data>
   <data name="onboarding_step_counter" xml:space="preserve"><value>Schritt {0} von {1}</value></data>
@@ -331,7 +331,7 @@
   <data name="open" xml:space="preserve"><value>Öffnen</value></data>
   <data name="open_dashboard" xml:space="preserve"><value>Pairly öffnen</value></data>
   <data name="open_in_window" xml:space="preserve"><value>Im Fenster öffnen</value></data>
-  <data name="open_pairly_on_the_phone_go_to_features_and" xml:space="preserve"><value>Öffne Pairly auf dem Handy, geh zu Funktionen und schalte Benachrichtigungen am PC und SMS ein. Wähle dann hier Synchronisieren.</value></data>
+  <data name="open_pairly_on_the_phone_go_to_features_and" xml:space="preserve"><value>Öffne Pairly auf dem Handy, geh zu Einstellungen, Handyfunktionen und schalte Benachrichtigungen am PC und SMS ein. Wähle dann hier Synchronisieren.</value></data>
   <data name="open_phone_screen" xml:space="preserve"><value>Handybildschirm öffnen</value></data>
   <data name="open_release_page" xml:space="preserve"><value>Release-Seite öffnen</value></data>
   <data name="open_the_phone_menu_at_the_top_left_and_choo" xml:space="preserve"><value>Öffne oben links das Handy-Menü und wähle Gerät hinzufügen. Jedes Handy wird einmal gekoppelt und verbindet sich danach von selbst.</value></data>
@@ -665,7 +665,7 @@
   <data name="n_new_phone_notifications" xml:space="preserve"><value>{0} neue Benachrichtigungen auf deinem Smartphone</value></data>
   <data name="clear_all_notifications_question" xml:space="preserve"><value>Alle Benachrichtigungen aus dieser Liste entfernen? Auf deinem Smartphone bleiben sie erhalten.</value></data>
   <data name="forget_phone_question" xml:space="preserve"><value>{0} vergessen? Die Verbindung wird getrennt, und du musst es neu koppeln, um es mit diesem PC zu nutzen.</value></data>
-  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} ist noch nicht eingeschaltet. Öffne Pairly auf deinem Smartphone und schalte es unter Funktionen ein.</value></data>
+  <data name="feature_off_on_phone" xml:space="preserve"><value>{0} ist noch nicht eingeschaltet. Öffne Pairly auf deinem Smartphone und schalte es unter Einstellungen, Handyfunktionen ein.</value></data>
   <data name="n_notifications" xml:space="preserve"><value>{0} Benachrichtigungen</value></data>
   <data name="showing_n_of_m" xml:space="preserve"><value>{0} von {1} angezeigt</value></data>
   <data name="n_conversations" xml:space="preserve"><value>{0} Unterhaltungen</value></data>
@@ -735,7 +735,7 @@
   <data name="check_phone_ok" xml:space="preserve"><value>{0} ist verbunden.</value></data>
   <data name="check_phone_bad" xml:space="preserve"><value>{0} ist nicht verbunden. Öffne dort Pairly und nutze dasselbe WLAN wie dieser PC.</value></data>
   <data name="mirror_view_only" xml:space="preserve"><value>Nur ansehen</value></data>
-  <data name="mirror_view_only_hint" xml:space="preserve"><value>Klicks und Tasten brauchen dein OK am Handy: Öffne dort Pairly, dann Einstellungen, Handyfunktionen, Fernsteuerung.</value></data>
+  <data name="mirror_view_only_hint" xml:space="preserve"><value>Klicks und Tasten brauchen dein OK am Handy: Öffne dort Pairly, dann Einstellungen, Handyfunktionen, Handy steuern.</value></data>
   <data name="frame_rate_body" xml:space="preserve"><value>Wie flüssig Bewegungen aussehen. 60 fps brauchen eine gute Verbindung.</value></data>
   <data name="status_phone_connected" xml:space="preserve"><value>{0} ist verbunden.</value></data>
   <data name="status_phone_reconnecting" xml:space="preserve"><value>{0} verbindet sich wieder.</value></data>

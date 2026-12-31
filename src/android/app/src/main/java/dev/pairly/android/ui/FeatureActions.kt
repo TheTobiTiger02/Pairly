@@ -13,6 +13,8 @@ enum class ShizukuAction { OpenAboutPhone, OpenDeveloperOptions, GetShizuku, Ope
  */
 interface FeatureActions {
     fun enable(feature: Feature)
+    /** Where Android lets the user look at or take back a feature's permission. */
+    fun openPermission(feature: Feature)
     fun shizuku(action: ShizukuAction)
     fun openAppInfo()
     fun openUrl(url: String)
@@ -23,6 +25,7 @@ interface FeatureActions {
 
 object NoFeatureActions : FeatureActions {
     override fun enable(feature: Feature) = Unit
+    override fun openPermission(feature: Feature) = Unit
     override fun shizuku(action: ShizukuAction) = Unit
     override fun openAppInfo() = Unit
     override fun openUrl(url: String) = Unit

@@ -46,6 +46,19 @@ object StoragePathPolicy {
         return candidatePath == rootPath || candidatePath.startsWith(rootPath + File.separator)
     }
 
+    fun isRoot(root: File, file: File): Boolean = runCatching { root.canonicalFile == file.canonicalFile }.getOrDefault(true)
+
+    /**
+     * Deletes a file, or a folder with everything in it. A link inside is removed as a link, so
+     * what it points to elsewhere stays. True when nothing is left.
+     */
+    fun delete(file: File): Boolean {
+        val real = runCatching { file.parentFile?.let { File(it.canonicalFile, file.name) } ?: file }.getOrDefault(file)
+        val link = runCatching { real.canonicalFile != real.absoluteFile }.getOrDefault(true)
+        if (file.isDirectory && !link) file.listFiles()?.forEach(::delete)
+        return file.delete()
+    }
+
     fun exceedsInlineLimit(sizeBytes: Long): Boolean = sizeBytes > MAX_INLINE_FILE_BYTES
 
     fun tooLargeMessage(sizeBytes: Long): String {

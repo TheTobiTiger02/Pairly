@@ -27,15 +27,20 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -45,6 +50,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -61,10 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
@@ -74,6 +77,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -87,8 +93,8 @@ import androidx.compose.ui.unit.dp
 import dev.pairly.android.R
 import dev.pairly.android.network.ConnectionPhase
 import dev.pairly.android.ui.theme.Pairly
-import dev.pairly.android.ui.theme.onSuccess
 import dev.pairly.android.ui.theme.Space
+import dev.pairly.android.ui.theme.onSuccess
 
 /** Paints the style's ground behind a screen. */
 @Composable
@@ -99,7 +105,14 @@ fun PairlyBackground(modifier: Modifier = Modifier, content: @Composable BoxScop
     }
 }
 
-/** A card: white or graphite with a hairline edge, no shadow. */
+/** For a card that ends in a text button, which brings room of its own. */
+val CardEndingInButton = PaddingValues(start = Space.l, top = Space.l, end = Space.l, bottom = Space.xs)
+
+/** The keyboard is up. Unlike isImeVisible this is right from the first frame. */
+@Composable
+fun imeVisible(): Boolean = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+/** A card: a tonal surface without an edge or shadow. */
 @Composable
 fun PairlyCard(
     modifier: Modifier = Modifier,
@@ -152,8 +165,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = Space.l, bottom = Space.xs, start = Space.xs).semantics { heading() }
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(top = Space.m, bottom = 0.dp, start = Space.xs).semantics { heading() }
     )
 }
 
@@ -161,9 +174,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun FeatureIcon(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 44.dp, highlighted: Boolean = false) {
     val style = Pairly.style
-    val container = if (highlighted) MaterialTheme.colorScheme.primary else style.iconContainer
-    val content = if (highlighted) MaterialTheme.colorScheme.onPrimary else style.onIconContainer
-    val shape = RoundedCornerShape(size / 3)
+    val container = if (highlighted) style.buttonColor else style.iconContainer
+    val content = if (highlighted) style.onButton else style.onIconContainer
+    val shape = CircleShape
     Box(modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(size * 0.5f))
     }
@@ -229,19 +242,22 @@ fun ListRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    titleLines: Int = Int.MAX_VALUE,
     trailing: (@Composable RowScope.() -> Unit)? = null
 ) {
-    val clickable = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
+    val clickable = if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).then(clickable).padding(vertical = Space.s, horizontal = Space.xs),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).then(clickable).padding(vertical = Space.s, horizontal = Space.xs)
+            .alpha(if (enabled) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            FeatureIcon(icon, size = 40.dp)
-            Spacer(Modifier.width(Space.m))
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(Space.l))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = titleLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -256,20 +272,58 @@ fun ListRow(
 }
 
 @Composable
-fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit, icon: ImageVector? = null) {
+fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit, icon: ImageVector? = null, enabled: Boolean = true) {
     val haptics = LocalHapticFeedback.current
     ListRow(
         title = title,
         subtitle = subtitle,
         icon = icon,
-        onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCheckedChange(!checked) },
-        modifier = Modifier.semantics(mergeDescendants = true) {}
+        enabled = enabled,
+        // The whole row is the switch, for fingers and for TalkBack.
+        modifier = Modifier.toggleable(checked, enabled = enabled, role = Role.Switch) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onCheckedChange(it)
+        }
+    ) { PairlySwitch(checked, enabled) }
+}
+
+@Composable
+fun PairlySwitch(checked: Boolean, enabled: Boolean = true) {
+    val style = Pairly.style
+    Switch(
+        checked = checked, onCheckedChange = null, enabled = enabled,
+        colors = SwitchDefaults.colors(checkedTrackColor = style.buttonColor, checkedThumbColor = style.onButton)
+    )
+}
+
+/** The one switch a page is about: a filled bar across the top, like Android's own settings pages. */
+@Composable
+fun MainSwitch(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val haptics = LocalHapticFeedback.current
+    val container by animateColorAsState(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, label = "main-switch")
+    val content = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(container)
+            .toggleable(checked, role = Role.Switch) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCheckedChange(it) }
+            .heightIn(min = 72.dp).padding(horizontal = Space.xxl, vertical = Space.m),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val style = Pairly.style
-        Switch(
-            checked = checked, onCheckedChange = null,
-            colors = SwitchDefaults.colors(checkedTrackColor = style.buttonColor, checkedThumbColor = style.onButton)
-        )
+        Text(title, style = MaterialTheme.typography.titleLarge, color = content, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(Space.m))
+        PairlySwitch(checked)
+    }
+}
+
+/** A tonal pill with an icon and a word, for the few things a screen is mostly used for. */
+@Composable
+fun PillButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    FilledTonalButton(
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.s)
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(Space.s))
+        Text(text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }
 
@@ -281,13 +335,13 @@ fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
         options.forEach { (value, label) ->
             val active = value == selected
             val background by animateColorAsState(
-                if (active) Pairly.style.navActive else MaterialTheme.colorScheme.surfaceContainerHigh, label = "choice"
+                if (active) Pairly.style.navActive else MaterialTheme.colorScheme.surfaceContainerHighest, label = "choice"
             )
             val foreground by animateColorAsState(
                 if (active) Pairly.style.onNavActive else MaterialTheme.colorScheme.onSurface, label = "choice-text"
             )
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(MaterialTheme.shapes.medium).background(background)
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(CircleShape).background(background)
                     .selectable(selected = active, role = Role.RadioButton) {
                         if (!active) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSelect(value)
@@ -307,8 +361,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val style = Pairly.style
     Button(
         onClick = onClick, enabled = enabled,
-        modifier = modifier.fillMaxWidth().height(Space.button),
-        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth().heightIn(min = Space.button),
         colors = ButtonDefaults.buttonColors(containerColor = style.buttonColor, contentColor = style.onButton)
     ) {
         if (icon != null) { Icon(icon, null); Spacer(Modifier.width(Space.s)) }
@@ -318,7 +371,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(Space.button)) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().heightIn(min = Space.button)) {
         if (icon != null) { Icon(icon, null); Spacer(Modifier.width(Space.s)) }
         Text(text)
     }
@@ -398,9 +451,9 @@ fun stringRes(@StringRes id: Int): String = stringResource(id)
 
 /** Back arrow and title for screens below the top level. */
 @Composable
-fun DetailTopBar(title: String, onBack: () -> Unit) {
+fun DetailTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().height(64.dp).padding(horizontal = Space.xs),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = Space.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         androidx.compose.material3.IconButton(onClick = onBack) {
@@ -410,6 +463,11 @@ fun DetailTopBar(title: String, onBack: () -> Unit) {
             )
         }
         Spacer(Modifier.width(Space.xs))
-        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1)
+        Text(
+            title, style = MaterialTheme.typography.titleLarge, maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() }
+        )
+        actions()
     }
 }
