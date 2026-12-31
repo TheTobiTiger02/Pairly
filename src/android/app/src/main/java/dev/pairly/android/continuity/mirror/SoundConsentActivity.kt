@@ -1,10 +1,11 @@
 package dev.pairly.android.continuity.mirror
 
-import dev.pairly.android.continuity.Access
 import android.app.Activity
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import dev.pairly.android.continuity.Access
+import dev.pairly.android.features.mirror.wholeScreenIntent
 
 class SoundConsentActivity : Activity() {
     override fun onCreate(state: Bundle?) {
@@ -29,7 +30,7 @@ class SoundConsentActivity : Activity() {
     }
 
     private fun askCapture() {
-        startActivityForResult(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent(), 1)
+        startActivityForResult(getSystemService(MediaProjectionManager::class.java).wholeScreenIntent(), 1)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

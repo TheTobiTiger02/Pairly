@@ -2,14 +2,12 @@ using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Media;
 using Color = System.Windows.Media.Color;
-using FontFamily = System.Windows.Media.FontFamily;
 
 namespace Pairly.Windows;
 
 /// <summary>
-/// Pairly's look: one design in light or dark, with an accent color. Neutral grounds, hairline
-/// edges, and the accent only on actions, selection and state. The phone app uses the same names
-/// and colors (ui/theme/Theme.kt); keep the tables in sync.
+/// Pairly's look on Windows: the system's own. Segoe UI, a Mica ground, and the Windows accent
+/// unless the user picks another one. The accent sits only on actions, selection and state.
 /// </summary>
 internal static class ThemeManager
 {
@@ -33,7 +31,7 @@ internal static class ThemeManager
     /// <summary>"System" follows Windows; "Light" and "Dark" override it. High contrast always wins.</summary>
     public static string Preference { get; set; } = "System";
 
-    public static string Accent { get; set; } = "Violet";
+    public static string Accent { get; set; } = "System";
 
     /// <summary>
     /// Every color one mode needs. The window is the ground the navigation sits on; the sheet is
@@ -54,7 +52,7 @@ internal static class ThemeManager
     {
         ["Indigo"] = (0x4F46E5, 0xA5B4FC),
         ["Violet"] = (0x6D3FD9, 0xC4B5FD),
-        ["Blue"] = (0x1F5BD8, 0x93C5FD),
+        ["Blue"] = (0x005FB8, 0x60CDFF),
         ["Teal"] = (0x0F766E, 0x5EEAD4),
         ["Green"] = (0x127536, 0x86EFAC),
         ["Amber"] = (0xA14A06, 0xFCD34D),
@@ -62,39 +60,59 @@ internal static class ThemeManager
         ["Pink"] = (0xBE185D, 0xF9A8D4),
     };
 
-    /// <summary>The swatch shown for an accent in the current mode.</summary>
-    public static Color Swatch(string accent, bool dark)
+    /// <summary>The swatch shown for an accent: the color buttons get, in both modes.</summary>
+    public static Color Swatch(string accent)
     {
         if (string.Equals(accent, "System", StringComparison.OrdinalIgnoreCase))
         {
-            return TryReadSystemAccent(dark) ?? Rgb(0x0067C0);
+            return TryReadSystemAccent(false) ?? Rgb(Tones["Blue"].Light);
         }
-        return Rgb(dark ? Tones[accent].Dark : Tones[accent].Light);
+        return Rgb(Tones[accent].Light);
     }
 
-    /// <summary>The palette for an accent and mode. "System" needs the Windows accent; null falls back to Violet.</summary>
+    /// <summary>The palette for an accent and mode. "System" needs the Windows accent; null falls back to Blue.</summary>
     /// <param name="systemFill">The Windows accent's darker shade, for fills in dark mode.</param>
     internal static Palette For(string accent, bool dark, Color? systemAccent = null, Color? systemFill = null)
     {
         var useSystem = string.Equals(accent, "System", StringComparison.OrdinalIgnoreCase) && systemAccent is not null;
         if (!useSystem && !Tones.ContainsKey(accent))
         {
-            accent = "Violet";
+            accent = "Blue";
         }
 
-        var tone = useSystem ? systemAccent!.Value : Rgb(dark ? Tones[accent].Dark : Tones[accent].Light);
+        // The Windows accent can be any color, so it is moved until text in it, or on it, is readable.
+        var tone = useSystem
+            ? Readable(systemAccent!.Value, dark ? DarkCard : LightWindow, dark ? Colors.White : Colors.Black)
+            : Rgb(dark ? Tones[accent].Dark : Tones[accent].Light);
         if (!dark)
         {
             return new(tone, tone, Colors.White, Mix(tone, Colors.White, 0.88),
-                Rgb(0xECEEF1), Rgb(0xF4F5F7), Colors.White, Colors.White, Rgb(0xDFE1E6),
-                Rgb(0x17181B), Rgb(0x555962), Rgb(0x666A74));
+                LightWindow, Rgb(0xFAFBFC), Colors.White, Colors.White, Rgb(0xE1E4E8),
+                Rgb(0x1B1B1B), Rgb(0x5D5D5D), Rgb(0x6B6B6B));
         }
         // Dark gray, not black: the ground, the sheet and the cards are three clearly separate steps.
-        var card = Rgb(0x26282D);
-        var fill = useSystem ? systemFill ?? systemAccent!.Value : Rgb(Tones[accent].Light);
+        var card = DarkCard;
+        var fill = useSystem
+            ? Readable(systemFill ?? systemAccent!.Value, Colors.White, Colors.Black)
+            : Rgb(Tones[accent].Light);
         return new(tone, fill, Colors.White, Mix(card, tone, 0.16),
-            Rgb(0x17181B), Rgb(0x1D1E22), card, Rgb(0x2D2F35), Rgb(0x383A41),
-            Rgb(0xEDEDF0), Rgb(0xA6A9B2), Rgb(0x8F929B));
+            Rgb(0x1D2126), Rgb(0x26292D), card, Rgb(0x32363B), Rgb(0x3E4348),
+            Rgb(0xF5F5F5), Rgb(0xC0C4C9), Rgb(0xA6ABB1));
+    }
+
+    private static readonly Color LightWindow = Rgb(0xEEF2F7);
+    private static readonly Color DarkCard = Rgb(0x2E3236);
+
+    /// <summary>The color, mixed toward another one until it reads at 4.5:1 against the ground.</summary>
+    internal static Color Readable(Color color, Color against, Color toward)
+    {
+        for (var step = 0; step <= 20; step++)
+        {
+            var candidate = Mix(color, toward, step / 20.0);
+            if (Contrast(candidate, against) >= 4.5) return candidate;
+        }
+
+        return toward;
     }
 
     private static Color Rgb(int value) => Color.FromRgb((byte)(value >> 16), (byte)(value >> 8), (byte)value);
@@ -131,11 +149,6 @@ internal static class ThemeManager
         }
         currentTheme = replacement;
 
-        var font = new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Manrope, Segoe UI");
-        // Titles only; everything else is Manrope.
-        var display = new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Bricolage Grotesque, ./Fonts/#Manrope, Segoe UI");
-        resources["AppFontFamily"] = font;
-        resources["DisplayFontFamily"] = display;
         resources["CardShadow"] = null;
 
         if (!IsHighContrast)
@@ -161,8 +174,8 @@ internal static class ThemeManager
             SetBrush(currentTheme, "TextPrimaryBrush", palette.Text);
             SetBrush(currentTheme, "TextSecondaryBrush", palette.TextSecondary);
             SetBrush(currentTheme, "TextTertiaryBrush", palette.TextTertiary);
-            SetBrush(currentTheme, "HeroBrush", palette.Card);
-            SetBrush(currentTheme, "NavSelectedBrush", palette.AccentSubtle);
+            SetBrush(currentTheme, "NavSelectedBrush", IsDark ? Rgb(0x30353B) : Rgb(0xE0E6ED));
+            SetBrush(currentTheme, "AvatarBrush", IsDark ? Rgb(0x3A3F45) : Rgb(0xE4E9EF));
             SetBrush(currentTheme, "NavSelectedTextBrush", palette.Accent);
         }
 

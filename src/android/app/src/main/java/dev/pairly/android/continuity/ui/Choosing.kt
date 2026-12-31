@@ -1,11 +1,9 @@
 package dev.pairly.android.continuity.ui
 
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,8 +27,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,9 +49,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pairly.android.MainActivity
+import dev.pairly.android.R
 import dev.pairly.android.continuity.apps.AppCatalog
 import dev.pairly.android.continuity.apps.Choices
 import dev.pairly.android.continuity.handoff.Launcher
@@ -63,6 +63,9 @@ import dev.pairly.android.continuity.protocol.Activity
 import dev.pairly.android.continuity.protocol.ChoiceKinds
 import dev.pairly.android.continuity.protocol.HandoffChoice
 import dev.pairly.android.continuity.protocol.InstalledApp
+import dev.pairly.android.ui.components.ListRow
+import dev.pairly.android.ui.theme.Pairly
+import dev.pairly.android.ui.tr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +93,7 @@ object ChoicePrompt {
     /** Shows the sheet (bringing Continuity to the front if needed) and waits for the pick; null when dismissed. */
     suspend fun ask(context: Context, activity: Activity, targetDeviceId: String, options: List<HandoffChoice>, remembered: HandoffChoice?): HandoffChoice? {
         val targetIsPhone = targetDeviceId == Link.deviceId
-        val targetName = if (targetIsPhone) "this phone" else Link.peers.value.firstOrNull { it.deviceId == targetDeviceId }?.name ?: "your PC"
+        val targetName = if (targetIsPhone) context.tr(R.string.this_phone) else Link.peers.value.firstOrNull { it.deviceId == targetDeviceId }?.name ?: context.tr(R.string.paired_pc_fallback)
         val preselected = options.firstOrNull { it.kind == remembered?.kind && it.appId == remembered.appId && it.url == remembered.url } ?: options.first()
         val answer = CompletableDeferred<HandoffChoice?>()
         requestFlow.value?.answer?.complete(null)
@@ -124,8 +127,8 @@ fun ChoiceSheetHost() {
                 ActivityArt(current.activity, 48.dp)
                 Spacer(Modifier.width(Tokens.Space3))
                 Column(Modifier.weight(1f)) {
-                    Text("Continue ${current.activity.title}", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("on ${current.targetName} with…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.choose_continue, current.activity.title), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (current.targetIsPhone) stringResource(R.string.choose_on_phone) else stringResource(R.string.choose_on_pc, current.targetName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(Tokens.Space3))
@@ -144,11 +147,12 @@ fun ChoiceSheetHost() {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = Tokens.Space2)) {
-                Text("Always use this for ${subjectName(current.activity)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.choose_always, subjectName(LocalContext.current, current.activity)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Switch(checked = remember, onCheckedChange = { remember = it })
             }
-            Button(onClick = { ChoicePrompt.answer(selected.copy(remember = remember)) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Continue", style = MaterialTheme.typography.titleMedium)
+            Button(onClick = { ChoicePrompt.answer(selected.copy(remember = remember)) }, modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Pairly.style.buttonColor, contentColor = Pairly.style.onButton)) {
+                Text(stringResource(R.string.continue_title), style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(Tokens.Space4))
         }
@@ -175,29 +179,30 @@ private fun glyphFor(option: HandoffChoice): ImageVector = when (option.kind) {
     else -> Icons.Rounded.Computer
 }
 
+@Composable
 private fun describe(option: HandoffChoice, targetIsPhone: Boolean): String = when (option.kind) {
-    ChoiceKinds.DEFAULT -> "Same content, same second"
-    ChoiceKinds.WEB -> option.url?.removePrefix("https://")?.removeSuffix("/") ?: "Website"
-    ChoiceKinds.STREAM -> if (targetIsPhone) "Watch and control the PC window live" else "Show the phone's screen and control it with mouse and keyboard"
-    else -> if (targetIsPhone) "App on this phone" else "App on the PC"
+    ChoiceKinds.DEFAULT -> stringResource(R.string.choose_same)
+    ChoiceKinds.WEB -> option.url?.removePrefix("https://")?.removeSuffix("/") ?: stringResource(R.string.choose_site)
+    ChoiceKinds.STREAM -> stringResource(if (targetIsPhone) R.string.choose_watch else R.string.choose_show)
+    else -> stringResource(if (targetIsPhone) R.string.choose_app_phone else R.string.choose_app_pc)
 }
 
 /** Every app on this phone, e.g. to continue on the PC (not just the one in front). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppPickerSheet(onDismiss: () -> Unit, title: String = "Continue an app on your PC", onPick: (InstalledApp) -> Unit) {
+fun AppPickerSheet(onDismiss: () -> Unit, onPick: (InstalledApp) -> Unit) {
     val context = LocalContext.current
     val apps = remember { AppCatalog.apps(context) }
     var query by remember { mutableStateOf("") }
     val shown = remember(query, apps) { apps.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(horizontal = Tokens.Space5)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.continue_another_app), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(Tokens.Space3))
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                placeholder = { Text("Search apps") }, modifier = Modifier.fillMaxWidth()
+                placeholder = { Text(stringResource(R.string.search_apps)) }, modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(Tokens.Space2))
             LazyColumn(Modifier.heightIn(max = 520.dp).navigationBarsPadding()) {
@@ -222,33 +227,24 @@ fun AppPickerSheet(onDismiss: () -> Unit, title: String = "Continue an app on yo
 @Composable
 fun AppChoicesList() {
     val preferences by Choices.preferences.collectAsStateWithLifecycle()
-    if (preferences.isEmpty()) {
-        EmptyCard("No app choices yet. The first time you continue an app, Continuity asks where it should open and remembers it.")
-        return
-    }
-    Card(shape = RoundedCornerShape(Tokens.CardRadius), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.padding(vertical = Tokens.Space2), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            preferences.values.sortedBy { it.sourceName.lowercase() }.forEach { preference ->
-                val toPc = preference.key.endsWith("->windows")
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Tokens.Space4, end = Tokens.Space2)) {
-                    Column(Modifier.weight(1f)) {
-                        Text(preference.sourceName, style = MaterialTheme.typography.bodyLarge)
-                        Text("${if (toPc) "On the PC" else "On this phone"}: ${preference.choice.label}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    IconButton(onClick = { Choices.forget(preference.key) }) { Icon(Icons.Rounded.Close, contentDescription = "Forget") }
-                }
-            }
+    if (preferences.isEmpty()) Text(
+        stringResource(R.string.choices_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = Tokens.Space3)
+    )
+    preferences.values.sortedBy { it.sourceName.lowercase() }.forEach { preference ->
+        val toPc = preference.key.endsWith("->windows")
+        ListRow(preference.sourceName, subtitle = stringResource(if (toPc) R.string.choice_on_pc else R.string.choice_on_phone, preference.choice.label)) {
+            IconButton(onClick = { Choices.forget(preference.key) }) { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.choice_forget, preference.sourceName)) }
         }
     }
 }
 
 /** "YouTube" or "x.com" for something in a browser (choices are per site there), the app's name otherwise. */
-fun subjectName(activity: Activity): String {
+fun subjectName(context: Context, activity: Activity): String {
     val subject = dev.pairly.android.continuity.protocol.ChoiceKeys.subject(activity)
     if (!subject.startsWith("site:")) return activity.app.name
     val site = subject.removePrefix("site:")
-    return dev.pairly.android.continuity.handoff.KnownApps.fromProvider(site)?.displayName ?: if (site == "web") "other web pages" else site
+    return dev.pairly.android.continuity.handoff.KnownApps.fromProvider(site)?.displayName ?: if (site == "web") context.tr(R.string.choose_other_pages) else site
 }
 
 /** What a card's app opens in on the other side, for the card's "Opens in…" line. */

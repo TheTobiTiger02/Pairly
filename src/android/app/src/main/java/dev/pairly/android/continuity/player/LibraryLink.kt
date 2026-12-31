@@ -1,11 +1,7 @@
 package dev.pairly.android.continuity.player
 
-import android.content.Intent
 import dev.pairly.android.continuity.protocol.Activity
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
 import dev.pairly.android.continuity.Access
 import dev.pairly.android.continuity.ContinuitySession
 import dev.pairly.android.continuity.link.Link
@@ -75,12 +71,4 @@ internal fun rememberPlayerCatalog(host: String, titles: List<String>): PlayerCa
         }
     }
     return catalog
-}
-
-@Composable
-internal fun LibraryEntry(name: String) {
-    val context = LocalContext.current
-    if (name.isNotBlank()) OutlinedButton(onClick = {
-        context.startActivity(Intent(context, LibraryActivity::class.java).putExtra("host", Link.hostId))
-    }) { Text(name) }
 }

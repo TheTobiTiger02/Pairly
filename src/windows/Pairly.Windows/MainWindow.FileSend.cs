@@ -14,7 +14,7 @@ namespace Pairly.Windows;
 /// </summary>
 public partial class MainWindow
 {
-    private bool _sendingFiles;
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
 
     private void SendFiles_Click(object sender, RoutedEventArgs e)
     {
@@ -73,12 +73,6 @@ public partial class MainWindow
             return;
         }
 
-        if (_sendingFiles)
-        {
-            StatusText.Text = L.T("files_are_already_being_sent_wait_for_them_t");
-            return;
-        }
-
         // Folders are skipped rather than walked: sending a whole tree by accident is worse than
         // asking the user to pick the files.
         var files = paths.Where(File.Exists).ToArray();
@@ -89,47 +83,58 @@ public partial class MainWindow
             return;
         }
 
-        _sendingFiles = true;
+        // One file at a time; what is picked meanwhile waits in the list.
+        var queue = files.Select(path =>
+        {
+            var stop = new CancellationTokenSource();
+            var item = new TransferViewModel(Path.GetFileName(path), toPhone: true) { Cancel = stop.Cancel };
+            item.Retry = () => _ = SendFilesAsync(deviceId, deviceName, [path], targetPath);
+            item.Wait();
+            return (Path: path, Stop: stop, Item: item);
+        }).ToArray();
+        foreach (var entry in Enumerable.Reverse(queue)) AddTransfer(entry.Item);
+
         var sent = 0;
         var failures = new List<string>();
-        try
+        foreach (var (path, stop, item) in queue)
         {
-            for (var index = 0; index < files.Length; index++)
+            var entered = false;
+            try
             {
-                var name = Path.GetFileName(files[index]);
-                var prefix = files.Length > 1 ? $"({index + 1}/{files.Length}) " : string.Empty;
-                var lastPercent = -1;
+                await _sendGate.WaitAsync(stop.Token);
+                entered = true;
+                item.Start();
                 var progress = new Progress<double>(fraction =>
                 {
-                    var percent = (int)(fraction * 100);
-                    if (percent != lastPercent)
-                    {
-                        lastPercent = percent;
-                        StatusText.Text = L.F("sending_to", prefix, name, deviceName, percent);
-                    }
+                    if (item.IsRunning) item.Fraction = fraction;
                 });
-
-                StatusText.Text = L.F("sending_to_2", prefix, name, deviceName);
-                var outcome = await Task.Run(() => push.PushAsync(deviceId, files[index], progress, targetPath: targetPath));
-                if (outcome.Succeeded)
-                {
-                    sent++;
-                }
-                else
-                {
-                    failures.Add(outcome.Message);
-                }
-
+                var outcome = await Task.Run(() => push.PushAsync(deviceId, path, progress, stop.Token, targetPath), stop.Token);
+                if (outcome.Succeeded) sent++;
+                else failures.Add(outcome.Message);
+                item.Finish(outcome.Succeeded ? TransferState.Done : stop.IsCancellationRequested ? TransferState.Cancelled : TransferState.Failed, outcome.Message);
                 if (files.Length == 1)
                 {
                     StatusText.Text = !outcome.Succeeded ? outcome.Message
-                        : targetPath is null ? L.F("file_sent_to_downloads", name, deviceName) : L.F("file_uploaded_to", name, targetPath);
+                        : targetPath is null ? L.F("file_sent_to_downloads", item.FileName, deviceName) : L.F("file_uploaded_to", item.FileName, targetPath);
                 }
             }
-        }
-        finally
-        {
-            _sendingFiles = false;
+            catch (OperationCanceledException)
+            {
+                failures.Add(L.T("transfer_cancelled"));
+                item.Finish(TransferState.Cancelled);
+            }
+            catch (Exception ex)
+            {
+                failures.Add(ex.Message);
+                item.Finish(TransferState.Failed, ex.Message);
+            }
+            finally
+            {
+                if (entered) _sendGate.Release();
+                item.Cancel = null;
+                stop.Dispose();
+                UpdateTransfers();
+            }
         }
 
         if (files.Length > 1)

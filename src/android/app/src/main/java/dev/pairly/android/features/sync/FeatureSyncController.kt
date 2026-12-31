@@ -17,6 +17,7 @@ import dev.pairly.android.features.media.PhotoPage
 import dev.pairly.android.features.media.PhotoPageRequest
 import dev.pairly.android.network.ConnectionSettings
 import dev.pairly.android.network.PairlyConnection
+import dev.pairly.android.ui.features.Feature
 import dev.pairly.android.protocol.ProtocolJson
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -196,7 +197,7 @@ object FeatureSyncController {
         lastContext = appContext
         if (!PairlyConnection.isReady) return
         executeMediaIo mediaTask@{
-            val page = if (FeaturePermissionState.hasPhotoAccess(appContext)) {
+            val page = if (FeatureSwitches.isOn(appContext, Feature.Photos) && FeaturePermissionState.hasPhotoAccess(appContext)) {
                 PhotoRepository(appContext).page(
                     PhotoPageRequest(
                         cursor = cursor,
@@ -245,7 +246,7 @@ object FeatureSyncController {
         smsExecutor.execute {
             if (!PairlyConnection.isReady) return@execute
             val repository = SmsRepository(appContext)
-            val allowed = FeaturePermissionState.hasSmsAccess(appContext)
+            val allowed = FeatureSwitches.isOn(appContext, Feature.Messages) && FeaturePermissionState.hasSmsAccess(appContext)
             val threads = if (allowed) repository.recentThreads() else emptyList()
             PairlyConnection.send(ProtocolJson.smsThreadPage(deviceId(appContext), threads))
             if (allowed) {
@@ -260,7 +261,7 @@ object FeatureSyncController {
     fun sendSmsThread(context: Context, threadId: String) {
         val appContext = context.applicationContext
         smsExecutor.execute {
-            if (!PairlyConnection.isReady || !FeaturePermissionState.hasSmsAccess(appContext)) return@execute
+            if (!PairlyConnection.isReady || !FeatureSwitches.isOn(appContext, Feature.Messages) || !FeaturePermissionState.hasSmsAccess(appContext)) return@execute
             val messages = SmsRepository(appContext).threadMessages(threadId)
             if (messages.isNotEmpty()) PairlyConnection.send(ProtocolJson.smsMessagePage(deviceId(appContext), threadId, messages))
         }

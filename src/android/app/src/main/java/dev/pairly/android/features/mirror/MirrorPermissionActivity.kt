@@ -55,7 +55,7 @@ class MirrorPermissionActivity : Activity() {
         ScreenCaptureAccess.ensure(this)
         ScreenCaptureAccess.syncNow(this)
         val manager = getSystemService(MediaProjectionManager::class.java)
-        startActivityForResult(manager.createScreenCaptureIntent(), captureRequestCode)
+        startActivityForResult(manager.wholeScreenIntent(), captureRequestCode)
     }
 
     @Deprecated("Deprecated by platform API; kept for minSdk 26 compatibility.")

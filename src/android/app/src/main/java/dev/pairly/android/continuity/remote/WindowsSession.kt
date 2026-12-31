@@ -15,9 +15,11 @@ import androidx.annotation.Keep
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.pairly.android.R
 import dev.pairly.android.continuity.Access
 import dev.pairly.android.continuity.ContinuitySession
 import dev.pairly.android.continuity.link.Link
+import dev.pairly.android.ui.tr
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** FreeRDP owns NLA and the Windows session. Pairly owns all video, control and app selection. */
@@ -71,41 +73,41 @@ internal class WindowsSession private constructor(private val activity: Activity
         }
 
         fun prompt(activity: Activity, machine: String, fingerprint: String) {
-            fun tell(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+            fun tell(text: Int) = Toast.makeText(activity, activity.tr(text), Toast.LENGTH_LONG).show()
             val address = Link.pcAddress
             val host = Link.hostId
             val pin = runCatching { Base64.decode(fingerprint, Base64.NO_WRAP) }.getOrNull()
-            if (pin?.size != 32 || !privateRoute(address)) return tell("Connect through your home network or Tailscale to sign in.")
-            if (!available) return tell("Windows sign-in is unavailable on this build.")
-            if (current != null) return tell("Waiting for Windows. Open Desktop and apps again when ready.")
+            if (pin?.size != 32 || !privateRoute(address)) return tell(R.string.signin_network)
+            if (!available) return tell(R.string.signin_unavailable)
+            if (current != null) return tell(R.string.signin_waiting)
             val fields = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                 setPadding(48, 0, 48, 0)
             }
             val name = EditText(activity).apply {
-                hint = "Windows username or domain\\user"
+                hint = activity.tr(R.string.signin_user)
                 isSingleLine = true
                 isSaveEnabled = false
             }
             val password = EditText(activity).apply {
-                hint = "Windows password"
+                hint = activity.tr(R.string.signin_password)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 isSaveEnabled = false
             }
             fields.addView(name)
             fields.addView(password)
-            val dialog = AlertDialog.Builder(activity).setTitle("Sign in to $machine")
-                .setMessage("Use the account running Pairly. Windows may disconnect the local screen. Your password goes directly to Windows via Remote Desktop.")
+            val dialog = AlertDialog.Builder(activity).setTitle(activity.tr(R.string.signin_title, machine))
+                .setMessage(activity.tr(R.string.signin_body))
                 .setView(fields).setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("Sign in") { _, _ ->
+                .setPositiveButton(activity.tr(R.string.views_sign_in_action)) { _, _ ->
                     val grants = ContinuitySession.grants
                     if (!Link.isReady || Link.hostId != host || Link.pcAddress != address || current != null ||
                         grants and Access.SIGN_IN == 0 || grants and Access.REMOTE == 0) return@setPositiveButton
                     val login = name.text.toString().trim()
                     val account = login.substringAfter('\\')
                     val domain = login.substringBefore('\\', if ('@' in login) "" else machine)
-                    if (account.isBlank() || password.text.isEmpty()) return@setPositiveButton tell("Enter a username and password.")
+                    if (account.isBlank() || password.text.isEmpty()) return@setPositiveButton tell(R.string.signin_missing)
                     val encoded = Charsets.UTF_8.encode(java.nio.CharBuffer.wrap(password.text))
                     val secret = ByteArray(encoded.remaining())
                     encoded.get(secret)
@@ -114,7 +116,7 @@ internal class WindowsSession private constructor(private val activity: Activity
                     val session = WindowsSession(activity)
                     current = session
                     active = true
-                    tell("Connecting to Windows…")
+                    tell(R.string.signin_connecting)
                     Thread({
                         val ok = try {
                             session.connect(address.toByteArray(), account.toByteArray(), domain.toByteArray(), secret, pin)
@@ -123,8 +125,7 @@ internal class WindowsSession private constructor(private val activity: Activity
                         main.post {
                             if (current === session) {
                                 disconnect()
-                                if (!activity.isDestroyed) tell(if (ok) "Windows session ended." else
-                                    "Couldn’t sign in. Check your Windows account, certificate and Remote Desktop access.")
+                                if (!activity.isDestroyed) tell(if (ok) R.string.signin_ended else R.string.signin_failed)
                             }
                         }
                     }, "Pairly Windows session").start()

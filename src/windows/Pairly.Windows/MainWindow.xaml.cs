@@ -146,6 +146,7 @@ public partial class MainWindow : Window
         {
             var hostStarted = App.ScreenshotDirectory is null && await StartEmbeddedHostAsync();
             InitializeTrayIcon();
+            InitializeTransfers();
             if (hostStarted)
             {
                 App.ClipboardSync.Start();
@@ -211,6 +212,7 @@ public partial class MainWindow : Window
         }
 
         MainTabs.SelectedIndex = pageIndex;
+        UpdateBadges();
         if (pageIndex == 9) RenderContinue();
         foreach (var navigationButton in FindVisualChildren<System.Windows.Controls.RadioButton>(this)
                      .Where(button => button.GroupName.StartsWith("MainNavigation", StringComparison.Ordinal)))
@@ -219,7 +221,6 @@ public partial class MainWindow : Window
         }
 
         ClosePairingPanel();
-        Dispatcher.BeginInvoke(() => MoveNavIndicator(animate: true), DispatcherPriority.Loaded);
     }
 
     private void SettingsNav_Checked(object sender, RoutedEventArgs e)
@@ -402,46 +403,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        // Narrow windows keep every page: the navigation collapses to icons.
-        var compact = ActualWidth < 1040;
-        NavPane.Tag = compact ? "Compact" : null;
-        NavPane.Width = compact ? 48 : 212;
-        var labels = compact ? Visibility.Collapsed : Visibility.Visible;
-        BrandTitleText.Visibility = labels;
-        DeviceSwitcherText.Visibility = labels;
-        DeviceSwitcherChevron.Visibility = labels;
-        Dispatcher.BeginInvoke(() => MoveNavIndicator(animate: false), DispatcherPriority.Loaded);
-    }
-
-    /// <summary>Slides the selection marker behind the checked page in the navigation.</summary>
-    private void MoveNavIndicator(bool animate)
-    {
-        var selected = FindVisualChildren<System.Windows.Controls.RadioButton>(NavPane)
-            .FirstOrDefault(button => button.GroupName == "MainNavigation" && button.IsChecked == true);
-        if (selected is null || !selected.IsLoaded)
-        {
-            NavIndicator.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        var y = selected.TransformToAncestor(NavPane).Transform(new System.Windows.Point(0, 0)).Y;
-        var first = NavIndicator.Visibility != Visibility.Visible;
-        NavIndicator.Visibility = Visibility.Visible;
-        if (!animate || first || !Motion.Enabled)
-        {
-            NavIndicatorOffset.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
-            NavIndicatorOffset.Y = y;
-            return;
-        }
-
-        NavIndicatorOffset.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
-            new System.Windows.Media.Animation.DoubleAnimation(y, TimeSpan.FromMilliseconds(200))
-            {
-                EasingFunction = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut }
-            });
-    }
+    private void MainWindow_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        BrandTitleText.Visibility = ActualWidth < 1040 ? Visibility.Collapsed : Visibility.Visible;
 
     private static IEnumerable<T> FindVisualChildren<T>(System.Windows.DependencyObject root) where T : System.Windows.DependencyObject
     {
@@ -950,6 +913,19 @@ public partial class MainWindow : Window
         _ = RefreshSessionQueueStatsAsync();
     }
 
+    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(string.Join(Environment.NewLine, _diagnosticsEvents.Select(entry => $"{entry.Time} {entry.Source} {entry.Message}")));
+            ShowToast(L.T("log_copied"));
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            // Another program holds the clipboard; a second click will do.
+        }
+    }
+
     private async Task RefreshSessionQueueStatsAsync()
     {
         try
@@ -1247,6 +1223,14 @@ public partial class MainWindow : Window
 
                 Dispatcher.Invoke(() =>
                 {
+                    // Android does not say who an outgoing call goes to, but this PC knows what it dialled.
+                    if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(number)
+                        && _dialled is { } dialled && dialled.DeviceId == targetDeviceId && DateTimeOffset.UtcNow - dialled.At < TimeSpan.FromMinutes(1))
+                    {
+                        number = dialled.Number;
+                        name = dialled.Name;
+                    }
+
                     // A call answered on the PC, on the phone, or dialled from the phone.
                     if (_activeCallOverlay is null || _activeCallOverlay.DeviceId != targetDeviceId)
                     {
@@ -1535,10 +1519,14 @@ public partial class MainWindow : Window
             }
             else
             {
+                if (_preferences.ReadThreads.TryGetValue(incoming.ThreadKey, out var readUntil)) incoming.MarkRead(readUntil);
                 _smsThreads.Add(incoming);
             }
         }
 
+        if (open is not null && IsActive && MainTabs.SelectedIndex == 0) MarkThreadRead(open);
+        UpdateHomeMessages();
+        UpdateBadges();
 
         // A new message in the open conversation (received, or a reply sent from here): show it.
         if (open is not null && ReferenceEquals(SmsThreadsList.SelectedItem, open) && open.UpdatedAt != openUpdatedAt)
@@ -1547,9 +1535,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private readonly Dictionary<string, string> _smsDrafts = new(StringComparer.Ordinal);
+    private string? _draftThreadKey;
+
     private void SmsThreadsList_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
         var thread = SmsThreadsList.SelectedItem as SmsThreadViewModel;
+        // Each conversation keeps its own unsent text.
+        if (_draftThreadKey is { } left) _smsDrafts[left] = SmsReplyText.Text;
+        _draftThreadKey = thread?.ThreadKey;
+        SmsReplyText.Text = _draftThreadKey is { } key ? _smsDrafts.GetValueOrDefault(key, string.Empty) : string.Empty;
+        SmsReplyText.CaretIndex = SmsReplyText.Text.Length;
+        if (thread is not null) MarkThreadRead(thread);
         _ = LoadSmsMessagesAsync(thread);
         if (thread is not null)
         {
@@ -1860,7 +1857,9 @@ public partial class MainWindow : Window
                 JsonOptions);
             if (response.IsSuccessStatusCode)
             {
-                SmsReplyText.Clear();
+                // Another conversation may be open by now; only this one's text was sent.
+                _smsDrafts.Remove(thread.ThreadKey);
+                if (_draftThreadKey == thread.ThreadKey) SmsReplyText.Clear();
                 StatusText.Text = L.F("sms_sent_by", device.DisplayName);
             }
             else
@@ -1998,6 +1997,14 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>A phone that never said otherwise is taken to allow it, so older versions show no hint.</summary>
+    private bool CanControl(string deviceId)
+    {
+        var permissions = _devices.FirstOrDefault(item => item.DeviceId == deviceId)?.Permissions;
+        return permissions is null || !permissions.TryGetValue("control", out var control) || control is "granted" or "ready"
+            || permissions.TryGetValue("powerMode", out var power) && power == "ready";
+    }
+
     private MirrorWindow CreateMirrorWindow(string deviceName, string deviceId, string advancedSummary)
     {
         // Deliberately not owned by this window: the mirror has its own taskbar entry, does not
@@ -2006,6 +2013,7 @@ public partial class MainWindow : Window
         var mirrorWindow = new MirrorWindow(deviceName, deviceId, advancedSummary, _embeddedServer.Diagnostics);
 
         mirrorWindow.HideNavigationButtons = _preferences.MirrorHideNavigationButtons;
+        mirrorWindow.ControlAllowed = CanControl(deviceId);
         mirrorWindow.HideNavigationButtonsChanged += hidden =>
         {
             _preferences.MirrorHideNavigationButtons = hidden;
@@ -2308,6 +2316,7 @@ public partial class MainWindow : Window
                 if (response.IsSuccessStatusCode)
                 {
                     notification.ReplyText = string.Empty;
+                    notification.IsReplying = false;
                 }
             }
             catch (Exception ex)
@@ -2377,6 +2386,29 @@ public partial class MainWindow : Window
         NotificationStatusText.Text = L.T("restored_notifications_from_all_locally_mute");
         UpdateNotificationAppsSummary();
         ApplyNotificationFilters(updateAppFilter: false);
+    }
+
+    private void OpenNotificationReply_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: NotificationViewModel notification }) notification.IsReplying = true;
+    }
+
+    private void NotificationReply_Shown(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        // Only for the box the user just opened; scrolling back to an open one must not take the keyboard.
+        if (e.NewValue is true && sender is System.Windows.Controls.TextBox { DataContext: NotificationViewModel { ReplyText.Length: 0 } } box)
+        {
+            Dispatcher.BeginInvoke(() => box.Focus(), DispatcherPriority.Input);
+        }
+    }
+
+    private void NotificationReply_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: NotificationViewModel notification }) return;
+        if (e.Key == System.Windows.Input.Key.Enter) InlineNotificationReply_Click(sender, e);
+        else if (e.Key == System.Windows.Input.Key.Escape) notification.IsReplying = false;
+        else return;
+        e.Handled = true;
     }
 
     private void ToggleNotificationExpanded_Click(object sender, RoutedEventArgs e)
@@ -2526,8 +2558,14 @@ public partial class MainWindow : Window
             {
                 // The library is read again only when the phone sent something new for it. Reading it
                 // on every refresh meant every photo on every notification.
-                var libraryVersion = (selectedDevice.DeviceId, await FetchPhotoVersionAsync(selectedDevice.DeviceId));
-                if (libraryVersion != _shownLibraryVersion && await FetchPhotosAsync(selectedDevice.DeviceId) is { } photos)
+                var photosOff = FeatureOff(selectedDevice, "photos");
+                var libraryVersion = photosOff ? default : (selectedDevice.DeviceId, await FetchPhotoVersionAsync(selectedDevice.DeviceId));
+                if (photosOff)
+                {
+                    ReconcilePhotos(Array.Empty<MediaItemViewModel>());
+                    _shownLibraryVersion = default;
+                }
+                else if (libraryVersion != _shownLibraryVersion && await FetchPhotosAsync(selectedDevice.DeviceId) is { } photos)
                 {
                     ReconcilePhotos(photos);
                     _shownLibraryVersion = libraryVersion;
@@ -2554,7 +2592,8 @@ public partial class MainWindow : Window
                 MirrorStatusText.Text = L.T("no_active_mirror_session");
             }
 
-            var notifications = selectedDevice is null
+            // Off on the phone means gone here too, not the last list it sent.
+            var notifications = selectedDevice is null || FeatureOff(selectedDevice, "notifications")
                 ? Array.Empty<NotificationPayload>()
                 : await _host.GetFromJsonAsync<NotificationPayload[]>(
                     $"v1/notifications/{Uri.EscapeDataString(selectedDevice.DeviceId)}",
@@ -2584,7 +2623,7 @@ public partial class MainWindow : Window
                         ? L.F("n_notifications", _allNotifications.Length)
                         : L.F("showing_n_of_m", NotificationsList.Items.Count, _allNotifications.Length);
 
-            var smsThreads = selectedDevice is null
+            var smsThreads = selectedDevice is null || FeatureOff(selectedDevice, "sms")
                 ? Array.Empty<SmsThreadViewModel>()
                 : (await _host.GetFromJsonAsync<SmsThreadPayload[]>(
                     $"v1/sms/{Uri.EscapeDataString(selectedDevice.DeviceId)}/threads",
@@ -2600,12 +2639,8 @@ public partial class MainWindow : Window
                     : L.F("n_conversations", smsThreads.Length);
 
 
-            var onlineCount = devicesData.Count(device => device.Connected);
-            var reconnectingCount = devicesData.Count(device => !device.Connected
-                && DateTimeOffset.UtcNow - device.LastSeenAt < TimeSpan.FromMinutes(2));
-            StatusText.Text = devicesData.Length == 0
-                ? L.T("pairly_is_ready_add_a_phone_to_get_started")
-                : L.F("devices_status_summary", onlineCount, reconnectingCount, devicesData.Length - onlineCount - reconnectingCount);
+            _statusDevices = devicesData;
+            StatusText.Text = DevicesStatusText();
         }
         catch (Exception ex)
         {
@@ -2626,6 +2661,17 @@ public partial class MainWindow : Window
         }
     }
 
+    private LinkedDevice[]? _statusDevices;
+
+    private string DevicesStatusText() => _statusDevices switch
+    {
+        null => StatusText.Text,
+        [] => L.T("pairly_is_ready_add_a_phone_to_get_started"),
+        [var phone] => L.F(phone.Connected ? "status_phone_connected"
+            : DateTimeOffset.UtcNow - phone.LastSeenAt < TimeSpan.FromMinutes(2) ? "status_phone_reconnecting" : "status_phone_offline", phone.DisplayName),
+        var phones => L.F("status_phones_connected", phones.Count(phone => phone.Connected), phones.Length)
+    };
+
     private void UpdateDeviceCollection(IReadOnlyList<LinkedDevice> devices, string? selectedDeviceId)
     {
         var currentById = _devices.ToDictionary(device => device.DeviceId, StringComparer.Ordinal);
@@ -2644,6 +2690,11 @@ public partial class MainWindow : Window
         if (_pairingStep == PairingStep.Done)
         {
             UpdatePairingChecklist();
+        }
+
+        foreach (var mirror in _streamWindows.Values.Append(_activeMirrorWindow).OfType<MirrorWindow>().Distinct())
+        {
+            mirror.ControlAllowed = CanControl(mirror.DeviceId);
         }
 
         var liveIds = devices.Select(device => device.DeviceId).ToHashSet(StringComparer.Ordinal);
@@ -2784,6 +2835,7 @@ public partial class MainWindow : Window
 
         _allNotifications = _notifications.ToArray();
         UpdateHomeLatest();
+        UpdateBadges();
     }
 
     /// <summary>Home: the newest notifications, conversations and photos.</summary>
@@ -2891,6 +2943,34 @@ public partial class MainWindow : Window
 
     private void StorageSearchBox_TextChanged(object sender, TextChangedEventArgs e) => FilterSoon("files", FilterStorageItems);
 
+    private string _storageSort = "Name";
+    private bool _storageDescending;
+
+    private void SortStorage_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string column }) return;
+        // Names start at A; dates and sizes with the newest and largest.
+        _storageDescending = column == _storageSort ? !_storageDescending : column != "Name";
+        _storageSort = column;
+        FilterStorageItems();
+    }
+
+    /// <summary>Folders first, as in Explorer.</summary>
+    private IReadOnlyList<StorageItemViewModel> SortStorage(IEnumerable<StorageItemViewModel> items)
+    {
+        var folders = items.OrderByDescending(item => item.IsDirectory);
+        var names = StringComparer.CurrentCultureIgnoreCase;
+        return (_storageSort, _storageDescending) switch
+        {
+            ("Date", true) => folders.ThenByDescending(item => item.Payload.LastModifiedMs).ToArray(),
+            ("Date", false) => folders.ThenBy(item => item.Payload.LastModifiedMs).ToArray(),
+            ("Size", true) => folders.ThenByDescending(item => item.Payload.SizeBytes).ThenBy(item => item.Name, names).ToArray(),
+            ("Size", false) => folders.ThenBy(item => item.Payload.SizeBytes).ThenBy(item => item.Name, names).ToArray(),
+            (_, true) => folders.ThenByDescending(item => item.Name, names).ToArray(),
+            _ => folders.ThenBy(item => item.Name, names).ToArray()
+        };
+    }
+
     private void FilterStorageItems()
     {
         if (_allStorageItems == null) return;
@@ -2898,7 +2978,12 @@ public partial class MainWindow : Window
         var shown = string.IsNullOrWhiteSpace(query)
             ? _allStorageItems
             : _allStorageItems.Where(item => item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        shown = SortStorage(shown);
         StorageItemsList.ItemsSource = shown;
+        foreach (var (button, key) in new[] { (SortNameButton, "name"), (SortDateButton, "files_modified"), (SortSizeButton, "files_size") })
+        {
+            button.Content = L.T(key) + ((string)button.Tag == _storageSort ? _storageDescending ? "  \x2193" : "  \x2191" : string.Empty);
+        }
         StorageEmptyText.Text = L.T(_allStorageItems.Count == 0 ? "this_folder_is_empty" : "nothing_matches_search");
         StorageEmptyText.Visibility = _storageLoaded && shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         StorageBackButton.IsEnabled = _storagePathHistory.Count > 0;
@@ -3159,28 +3244,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!await ConfirmAsync(L.T("confirm_delete"), L.F("are_you_sure_you_want_to_delete", item.Name), L.T("delete")))
+        if (!await ConfirmAsync(L.T("confirm_delete"), L.F(item.Payload.IsDirectory ? "delete_folder_question" : "are_you_sure_you_want_to_delete", item.Name), L.T("delete")))
         {
             return;
         }
 
         StorageStatusText.Text = L.F("deleting_item", item.Name);
-        try
-        {
-            var response = await _host.DeleteAsync($"v1/devices/{Uri.EscapeDataString(selectedDevice.DeviceId)}/storage?filePath={Uri.EscapeDataString(item.Payload.Path)}");
-            if (!response.IsSuccessStatusCode)
-            {
-                StorageStatusText.Text = L.F("delete_failed", await response.Content.ReadAsStringAsync());
-                return;
-            }
-
-            StorageStatusText.Text = L.F("deleted_item", item.Name);
-            await LoadStorageDirectoryAsync(selectedDevice.DeviceId, _currentStoragePath);
-        }
-        catch (Exception ex)
-        {
-            StorageStatusText.Text = UserFacingError(L.T("this_item_could_not_be_deleted_from_the_phon"), ex);
-        }
+        await ChangeStorageAsync("delete", new StorageDeleteRequestPayload(string.Empty, item.Payload.Path), L.F("deleted_item", item.Name));
     }
 
     private async void StorageOpenMenuItem_Click(object sender, RoutedEventArgs e)
@@ -3323,6 +3393,10 @@ public partial class MainWindow : Window
     /// <summary>What to do when a feature is not turned on in the phone app, in plain words.</summary>
     private static string FeatureOffText(string featureNameKey) => L.F("feature_off_on_phone", L.T(featureNameKey));
 
+    /// <summary>The phone said this is off. A phone that said nothing yet isn't off.</summary>
+    private static bool FeatureOff(LinkedDevice device, string feature) =>
+        device.Permissions?.ContainsKey(feature) == true && !PermissionGranted(device, feature);
+
     private static bool PermissionGranted(LinkedDevice device, string feature) =>
         device.Permissions is not null
         && device.Permissions.TryGetValue(feature, out var value)
@@ -3458,7 +3532,8 @@ public class NotificationViewModel : System.ComponentModel.INotifyPropertyChange
         foreach (var propertyName in new[]
         {
             nameof(PackageName), nameof(CanReply), nameof(Clearable), nameof(AppName), nameof(Title), nameof(Body),
-            nameof(PostedAt), nameof(Category), nameof(GroupKey), nameof(CategoryLabel), nameof(DateGroup), nameof(CanExpand),
+            nameof(PostedAt), nameof(HeadlineText), nameof(HomeDetail), nameof(SourceText), nameof(BodyText), nameof(ShowReplyButton), nameof(Code), nameof(HasCode), nameof(CodeText),
+            nameof(Category), nameof(GroupKey), nameof(CategoryLabel), nameof(DateGroup), nameof(CanExpand),
             nameof(AppInitials), nameof(HasAppIcon), nameof(HasLargeIcon), nameof(HasPicture), nameof(AppIcon), nameof(LargeIcon), nameof(Picture)
         })
         {
@@ -3494,6 +3569,39 @@ public class NotificationViewModel : System.ComponentModel.INotifyPropertyChange
             }
         }
     }
+
+    private bool _isReplying;
+    public bool IsReplying
+    {
+        get => _isReplying;
+        set
+        {
+            _isReplying = value;
+            OnPropertyChanged(nameof(IsReplying));
+            OnPropertyChanged(nameof(ShowReplyButton));
+        }
+    }
+
+    public bool ShowReplyButton => CanReply && !IsReplying;
+
+    /// <summary>"Chat, 18:36"; only the time when the app is already the headline.</summary>
+    public string SourceText
+    {
+        get
+        {
+            var time = PostedAt.LocalDateTime.ToString("t", LocalizationSource.Instance.Culture);
+            return string.IsNullOrWhiteSpace(Title) ? time : $"{AppName}, {time}";
+        }
+    }
+
+    public string BodyText => string.IsNullOrWhiteSpace(Body) && string.IsNullOrWhiteSpace(Title) ? L.T("content_hidden") : Body;
+
+    /// <summary>What Home shows first: the title, or the app when its content is hidden.</summary>
+    public string HeadlineText => string.IsNullOrWhiteSpace(Title) ? AppName : Title;
+    public string HomeDetail => string.IsNullOrWhiteSpace(Body) ? (string.IsNullOrWhiteSpace(Title) ? L.T("content_hidden") : AppName) : Body;
+    public string Code => OneTimeCode.Find(Title + " " + Body);
+    public bool HasCode => Code.Length > 0;
+    public string CodeText => HasCode ? L.F("copy_code", Code) : string.Empty;
 
     public string ExpandButtonText => IsExpanded ? L.T("less") : L.T("more");
 
@@ -3566,6 +3674,9 @@ public class NotificationViewModel : System.ComponentModel.INotifyPropertyChange
     }
 
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Reads every text again after the language changed.</summary>
+    public void Relocalize() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(null));
     protected void OnPropertyChanged(string propertyName)
     {
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(propertyName));
@@ -3596,7 +3707,20 @@ internal sealed class SmsThreadViewModel : INotifyPropertyChanged
     public DateTimeOffset UpdatedAt => Payload.UpdatedAt;
     public string TimeText => FriendlyDates.Short(Payload.UpdatedAt);
     public int UnreadCount => Payload.UnreadCount;
-    public bool HasUnread => UnreadCount > 0;
+    public bool HasUnread => UnreadCount > 0 && UpdatedAt > ReadUntil;
+
+    /// <summary>Read on this PC up to here. The phone keeps its own marks, which only its SMS app may change.</summary>
+    public DateTimeOffset ReadUntil { get; private set; }
+
+    public void MarkRead(DateTimeOffset until)
+    {
+        ReadUntil = until;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasUnread)));
+    }
+
+    public string Code => OneTimeCode.Find(Snippet);
+    public bool HasCode => Code.Length > 0;
+    public string CodeText => HasCode ? L.F("copy_code", Code) : string.Empty;
 
     public bool IsNumberOnly => !string.IsNullOrWhiteSpace(DisplayName)
         && DisplayName.All(character => char.IsDigit(character) || character is '+' or ' ' or '-' or '(' or ')');
@@ -3626,7 +3750,7 @@ internal sealed class SmsThreadViewModel : INotifyPropertyChanged
         foreach (var propertyName in new[]
         {
             nameof(Payload), nameof(DisplayName), nameof(Address), nameof(Snippet), nameof(UpdatedAt),
-            nameof(UnreadCount), nameof(HasUnread), nameof(Initials)
+            nameof(UnreadCount), nameof(HasUnread), nameof(Initials), nameof(TimeText), nameof(Code), nameof(HasCode), nameof(CodeText)
         })
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -3634,6 +3758,9 @@ internal sealed class SmsThreadViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Reads every text again after the language changed.</summary>
+    public void Relocalize() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
 }
 
 public sealed class DeviceViewModel : INotifyPropertyChanged
@@ -3681,8 +3808,8 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
             ? power switch { "ready" => "SuccessBrush", "helperFailed" => "DangerBrush", _ => "CautionBrush" }
             : "TextTertiaryBrush") as System.Windows.Media.Brush;
 
-    /// <summary>Beside the link line: the battery while connected, the connection state otherwise.</summary>
-    public string SwitcherStatusText => Device.Connected && !string.IsNullOrWhiteSpace(BatteryStatusText) ? BatteryStatusText : StatusText;
+    public string HomeStatusText => string.IsNullOrWhiteSpace(BatteryStatusText) ? StatusText : StatusText + ", " + BatteryStatusText;
+    public string PhoneScreenHint => L.T(Device.Connected ? "phone_screen_ready" : "phone_screen_offline");
 
     public string BatteryDisplayText => string.IsNullOrWhiteSpace(BatteryStatusText) ? L.T("unavailable") : BatteryStatusText;
 
@@ -3742,7 +3869,8 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
         {
             nameof(Device), nameof(DisplayName), nameof(Connected), nameof(Permissions), nameof(StatusText), nameof(StatusBrush),
             nameof(BatteryStatusText), nameof(BatteryDisplayText), nameof(BatteryGlyph), nameof(LastSeenText),
-            nameof(PowerModeText), nameof(HasPowerModeText), nameof(PowerModeBrush), nameof(SwitcherStatusText)
+            nameof(PowerModeText), nameof(HasPowerModeText), nameof(PowerModeBrush),
+            nameof(HomeStatusText), nameof(PhoneScreenHint)
         })
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
@@ -3750,6 +3878,9 @@ public sealed class DeviceViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>Reads every text again after the language changed.</summary>
+    public void Relocalize() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(null));
 }
 
 public sealed record DiagnosticsEventViewModel(string Time, string Source, string Message);
@@ -3767,6 +3898,10 @@ public sealed class StorageItemViewModel
         ? L.T("folder") 
         : MainWindow.FormatSize(Payload.SizeBytes);
         
+    public string SizeText => Payload.IsDirectory ? string.Empty : Details;
+    public string ModifiedText => Payload.LastModifiedMs <= 0 ? string.Empty
+        : DateTimeOffset.FromUnixTimeMilliseconds(Payload.LastModifiedMs).LocalDateTime.ToString("g", LocalizationSource.Instance.Culture);
+
     public bool IsDirectory => Payload.IsDirectory;
     public bool IsFile => !Payload.IsDirectory;
 

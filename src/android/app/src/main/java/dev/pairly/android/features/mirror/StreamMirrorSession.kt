@@ -248,7 +248,7 @@ class StreamMirrorSession(
         }
         when (message) {
             is ControlMessage.KeyframeRequest -> encoder?.requestKeyframe()
-            else -> ControlMessageCodec.dispatch(message, inputSink)
+            else -> if (dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.RemoteControl)) ControlMessageCodec.dispatch(message, inputSink)
         }
     }
 

@@ -15,7 +15,8 @@ object ContactsReader {
     /** `error` is "permission" when Pairly may not read contacts. */
     fun response(context: Context, requestId: String): JSONObject {
         val result = JSONObject().put("requestId", requestId)
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        val wanted = dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.Messages) || dev.pairly.android.features.sync.FeatureSwitches.isOn(context, dev.pairly.android.ui.features.Feature.Calls)
+        if (!wanted || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             return result.put("contacts", JSONArray()).put("error", "permission")
         }
 

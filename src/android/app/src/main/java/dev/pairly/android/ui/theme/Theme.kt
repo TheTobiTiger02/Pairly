@@ -29,9 +29,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.LineBreak
@@ -40,17 +38,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.pairly.android.R
 
 /**
- * Pairly's look: one design in light or dark, with an accent color (Settings > Look). Neutral
- * grounds, white or graphite cards with hairline edges, no shadows; the accent only marks actions,
- * selection and state. Dark mode is dark gray rather than black. Titles in Bricolage Grotesque,
- * text in Manrope.
- * The Windows app uses the same names and colors (ThemeManager.cs).
+ * Pairly's look: the phone's own. System font, Material shapes and, unless the user picks a color,
+ * the colors Android takes from the wallpaper. Cards are plain tonal surfaces without edges or
+ * shadows; the accent only marks actions, selection and state. Dark mode is dark gray rather than
+ * black, and fills stay deep under white text there.
+ * The Windows app uses the same accent names (ThemeManager.cs).
  */
 
-/** System uses the wallpaper colors (Android 12+); older phones fall back to Violet. */
+/** System uses the wallpaper colors (Android 12+); older phones fall back to a quiet blue. */
 enum class Accent { System, Indigo, Violet, Blue, Teal, Green, Amber, Coral, Pink }
 
 enum class ThemeMode { System, Light, Dark }
@@ -74,7 +71,7 @@ data class PairlyStyle(
     val cardRadius: Dp,
     val cardColor: Color,
     val cardBorder: BorderStroke?,
-    /** Fill for the link card and brand marks. */
+    /** Fill for brand marks. */
     val heroBrush: Brush,
     val onHero: Color,
     val buttonColor: Color,
@@ -106,7 +103,7 @@ val PairlyStyle.onSuccess: Color get() = if (success.luminance() > 0.5f) Color(0
 
 val LocalPairlyStyle = staticCompositionLocalOf {
     PairlyStyle(
-        dark = false, cardRadius = 14.dp, cardColor = Color.White, cardBorder = null,
+        dark = false, cardRadius = 20.dp, cardColor = Color.White, cardBorder = null,
         heroBrush = SolidColor(Color.Black), onHero = Color.White,
         buttonColor = Color.Black, onButton = Color.White, iconContainer = Color.LightGray, onIconContainer = Color.Black,
         navContainer = Color.White, navBorder = null, navActive = Color.Black, onNavActive = Color.White, navInactive = Color.Gray,
@@ -128,7 +125,7 @@ private class Tones(val light: Color, val dark: Color)
 private val tones = mapOf(
     Accent.Indigo to Tones(Color(0xFF4F46E5), Color(0xFFA5B4FC)),
     Accent.Violet to Tones(Color(0xFF6D3FD9), Color(0xFFC4B5FD)),
-    Accent.Blue to Tones(Color(0xFF1F5BD8), Color(0xFF93C5FD)),
+    Accent.Blue to Tones(Color(0xFF005FB8), Color(0xFF60CDFF)),
     Accent.Teal to Tones(Color(0xFF0F766E), Color(0xFF5EEAD4)),
     Accent.Green to Tones(Color(0xFF127536), Color(0xFF86EFAC)),
     Accent.Amber to Tones(Color(0xFFA14A06), Color(0xFFFCD34D)),
@@ -139,29 +136,48 @@ private val tones = mapOf(
 /** The accents a user can pick, with the color shown on their swatch. */
 val pickableAccents: List<Accent> = Accent.entries.filter { it != Accent.System }
 
-fun swatchColor(accent: Accent, dark: Boolean): Color = tones.getValue(accent).let { if (dark) it.dark else it.light }
+/** What System looks like without wallpaper colors. */
+private val fallback = Tones(Color(0xFF3A5F91), Color(0xFFA9C7FF))
 
-// Neutral grounds: the page, cards on it, hairlines and ink.
-private val Paper = Color(0xFFF4F5F7)
-private val Hairline = Color(0xFFDFE1E6)
-private val Ink = Color(0xFF17181B)
-private val InkSoft = Color(0xFF555962)
+private fun tonesOf(accent: Accent): Tones = tones[accent] ?: fallback
+
+/** The color buttons and switches get, in both modes. */
+fun swatchColor(accent: Accent): Color = tones.getValue(accent).light
+
+// Neutral grounds: the page, cards on it, and ink.
+private val Paper = Color(0xFFF9F9FC)
+private val PaperCard = Color(0xFFEDEEF3)
+private val PaperRaised = Color(0xFFE6E8ED)
+private val Hairline = Color(0xFFC6C8D0)
+private val Ink = Color(0xFF191C20)
+private val InkSoft = Color(0xFF45474E)
 // Dark gray, not black: the ground, cards and raised surfaces are three clearly separate steps.
-private val Night = Color(0xFF1A1B1F)
-private val NightCard = Color(0xFF26282D)
-private val NightElevated = Color(0xFF2D2F35)
-private val NightHairline = Color(0xFF383A41)
-private val NightText = Color(0xFFEDEDF0)
-private val NightTextSoft = Color(0xFFA6A9B2)
+private val Night = Color(0xFF1B1D22)
+private val NightCard = Color(0xFF272A30)
+private val NightElevated = Color(0xFF32353B)
+private val NightHairline = Color(0xFF44474E)
+private val NightText = Color(0xFFE2E2E9)
+private val NightTextSoft = Color(0xFFC2C5CD)
 private val DarkInk = Color(0xFF14141A)
 
+private fun contrastWithWhite(color: Color): Float = 1.05f / (color.luminance() + 0.05f)
+
+/** Darkens a color until white text on it reads at 4.5:1; wallpaper colors come in any brightness. */
+private fun underWhite(color: Color): Color {
+    var result = color
+    var step = 0
+    while (contrastWithWhite(result) < 4.6f && step++ < 20) result = lerp(result, Color.Black, 0.06f)
+    return result
+}
+
 /**
- * What buttons, the selected tab and switches are filled with, and the color on top. Dark mode
- * uses the deeper light-mode tone under white, so no pale surface sits on the dark ground; the
- * pale tone ([ColorScheme.primary]) stays for text, icons and marks.
+ * What buttons, the selected choice and switches are filled with, and the color on top. Dark mode
+ * uses the deep light-mode tone under white too, so no pale surface sits on the dark ground; the
+ * pale tone ([ColorScheme.primary]) stays for text, icons and marks. [systemTone] is the
+ * wallpaper's light-mode primary.
  */
-internal fun accentFill(accent: Accent, dark: Boolean, scheme: ColorScheme): Pair<Color, Color> =
-    if (dark && accent != Accent.System) tones.getValue(accent).light to Color.White else scheme.primary to scheme.onPrimary
+internal fun accentFill(accent: Accent, systemTone: Color? = null): Pair<Color, Color> =
+    underWhite(if (accent == Accent.System && systemTone != null) systemTone else tonesOf(accent).light) to Color.White
 
 private val errorLight = Color(0xFFB3261E)
 private val errorDark = Color(0xFFFFB4AB)
@@ -171,107 +187,91 @@ private val errorDark = Color(0xFFFFB4AB)
  * mode, used only for [Accent.System].
  */
 internal fun palette(accent: Accent, dark: Boolean, dynamic: ColorScheme? = null): ColorScheme {
-    val tone = if (accent == Accent.System && dynamic != null) dynamic.primary
-    else tones.getValue(if (accent == Accent.System) Accent.Violet else accent).let { if (dark) it.dark else it.light }
+    val system = dynamic.takeIf { accent == Accent.System }
+    val tones = tonesOf(accent)
+    val tone = system?.primary ?: if (dark) tones.dark else tones.light
     return if (!dark) lightColorScheme(
         primary = tone, onPrimary = Color.White,
-        primaryContainer = lerp(tone, Color.White, 0.88f), onPrimaryContainer = lerp(tone, Color.Black, 0.45f),
+        primaryContainer = system?.primaryContainer ?: lerp(tone, Color.White, 0.80f),
+        onPrimaryContainer = system?.onPrimaryContainer ?: lerp(tone, Color.Black, 0.55f),
         secondary = InkSoft, onSecondary = Color.White,
-        secondaryContainer = Color(0xFFE9EBEF), onSecondaryContainer = Ink,
+        secondaryContainer = system?.primaryContainer ?: lerp(tone, Color.White, 0.80f),
+        onSecondaryContainer = system?.onPrimaryContainer ?: lerp(tone, Color.Black, 0.55f),
         tertiary = Color(0xFF157F4C), onTertiary = Color.White,
-        tertiaryContainer = Color(0xFFE3F5EA), onTertiaryContainer = Color(0xFF0B3B23),
-        background = Paper, onBackground = Ink,
-        surface = Paper, onSurface = Ink,
-        surfaceVariant = Color(0xFFE9EBEF), onSurfaceVariant = InkSoft,
-        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFC),
-        surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFECEEF1),
-        surfaceContainerHighest = Color(0xFFE4E6EA),
-        inverseSurface = Ink, inverseOnSurface = Color.White,
-        outline = Color(0xFF666A74), outlineVariant = Hairline,
+        tertiaryContainer = Color(0xFFDDF1E5), onTertiaryContainer = Color(0xFF0B3B23),
+        background = system?.surface ?: Paper, onBackground = system?.onSurface ?: Ink,
+        surface = system?.surface ?: Paper, onSurface = system?.onSurface ?: Ink,
+        surfaceVariant = system?.surfaceContainerHigh ?: PaperRaised, onSurfaceVariant = system?.onSurfaceVariant ?: InkSoft,
+        surfaceContainerLowest = Color.White, surfaceContainerLow = system?.surfaceContainerLow ?: Color(0xFFF3F4F8),
+        surfaceContainer = system?.surfaceContainer ?: PaperCard, surfaceContainerHigh = system?.surfaceContainerHigh ?: PaperRaised,
+        surfaceContainerHighest = system?.surfaceContainerHighest ?: Color(0xFFDFE1E7),
+        inverseSurface = Color(0xFF2E3036), inverseOnSurface = Color(0xFFF0F0F7),
+        outline = Color(0xFF666A74), outlineVariant = system?.outlineVariant ?: Hairline,
         error = errorLight, errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002)
     ) else darkColorScheme(
+        // Android's own dark surface is nearly black; each ground here is one step lighter.
         primary = tone, onPrimary = DarkInk,
-        primaryContainer = lerp(NightCard, tone, 0.16f), onPrimaryContainer = lerp(tone, Color.White, 0.4f),
+        primaryContainer = system?.primaryContainer?.let(::underWhite) ?: lerp(NightCard, tones.light, 0.55f), onPrimaryContainer = Color.White,
         secondary = Color(0xFFD4D6DC), onSecondary = DarkInk,
-        secondaryContainer = NightElevated, onSecondaryContainer = NightText,
+        secondaryContainer = system?.primaryContainer?.let(::underWhite) ?: lerp(NightCard, tones.light, 0.55f), onSecondaryContainer = Color.White,
         tertiary = Color(0xFF86E0AE), onTertiary = Color(0xFF0B3B23),
-        tertiaryContainer = Color(0xFF153325), onTertiaryContainer = Color(0xFFC8F2D9),
-        background = Night, onBackground = NightText,
-        surface = Night, onSurface = NightText,
-        surfaceVariant = NightElevated, onSurfaceVariant = NightTextSoft,
-        surfaceContainerLowest = Color(0xFF151619), surfaceContainerLow = Color(0xFF1F2024),
-        surfaceContainer = NightCard, surfaceContainerHigh = NightElevated,
-        surfaceContainerHighest = Color(0xFF34363D),
+        tertiaryContainer = Color(0xFF1D4A34), onTertiaryContainer = Color(0xFFC8F2D9),
+        background = system?.surfaceContainer ?: Night, onBackground = NightText,
+        surface = system?.surfaceContainer ?: Night, onSurface = NightText,
+        surfaceVariant = system?.surfaceContainerHighest ?: NightElevated, onSurfaceVariant = system?.onSurfaceVariant ?: NightTextSoft,
+        surfaceContainerLowest = Color(0xFF17191D), surfaceContainerLow = Color(0xFF212429),
+        surfaceContainer = system?.surfaceContainerHigh ?: NightCard, surfaceContainerHigh = system?.surfaceContainerHighest ?: NightElevated,
+        surfaceContainerHighest = Color(0xFF3D4047),
         inverseSurface = NightText, inverseOnSurface = Ink,
-        outline = Color(0xFF8B8E97), outlineVariant = NightHairline,
+        outline = Color(0xFF8F929B), outlineVariant = system?.outlineVariant ?: NightHairline,
         error = errorDark, errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6)
     )
 }
 
-// Three corner sizes: controls, cards, sheets.
-private val PairlyShapes = Shapes(RoundedCornerShape(6.dp), RoundedCornerShape(10.dp), RoundedCornerShape(14.dp), RoundedCornerShape(14.dp), RoundedCornerShape(20.dp))
+// Rounder with size: small controls, fields, cards, sheets. Buttons are full pills.
+private val PairlyShapes = Shapes(RoundedCornerShape(8.dp), RoundedCornerShape(12.dp), RoundedCornerShape(16.dp), RoundedCornerShape(20.dp), RoundedCornerShape(28.dp))
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun variable(font: Int, weight: Int, as_: FontWeight) =
-    Font(font, as_, variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-
-private val Manrope = FontFamily(
-    variable(R.font.manrope, 400, FontWeight.Normal),
-    variable(R.font.manrope, 500, FontWeight.Medium),
-    variable(R.font.manrope, 600, FontWeight.SemiBold),
-    variable(R.font.manrope, 700, FontWeight.Bold),
-    variable(R.font.manrope, 800, FontWeight.ExtraBold)
-)
-
-private val Bricolage = FontFamily(
-    variable(R.font.bricolage_grotesque, 700, FontWeight.Bold),
-    variable(R.font.bricolage_grotesque, 800, FontWeight.ExtraBold)
-)
-
-/** Titles in the display face, a size smaller than Material's defaults; everything else in Manrope. */
+/** The phone's own font, in Material's proportions with slightly smaller titles. */
 private val PairlyTypography: Typography = run {
-    fun style(family: FontFamily, size: Int, line: Int, weight: FontWeight, letter: TextUnit = 0.sp) =
+    fun style(size: Int, line: Int, weight: FontWeight, letter: TextUnit = 0.sp) =
         // Hyphenation keeps long German words ("Zwischenablage") from breaking mid-syllable in tight spots.
-        TextStyle(fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = letter, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
-    fun title(size: Int, line: Int) = style(Bricolage, size, line, FontWeight.Bold, (-0.3).sp)
-    fun text(size: Int, line: Int, weight: FontWeight, letter: TextUnit = 0.sp) = style(Manrope, size, line, weight, letter)
+        TextStyle(fontFamily = FontFamily.Default, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = letter, hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph)
     Typography(
-        displayLarge = title(36, 42),
-        displayMedium = title(30, 36),
-        displaySmall = title(26, 32),
-        headlineLarge = title(24, 30),
-        headlineMedium = title(22, 28),
-        headlineSmall = title(20, 26),
-        titleLarge = title(18, 24),
-        titleMedium = text(15, 20, FontWeight.SemiBold),
-        titleSmall = text(14, 20, FontWeight.SemiBold),
-        bodyLarge = text(15, 22, FontWeight.Normal),
-        bodyMedium = text(14, 20, FontWeight.Normal),
-        bodySmall = text(12, 16, FontWeight.Normal),
-        labelLarge = text(14, 20, FontWeight.SemiBold),
-        labelMedium = text(12, 16, FontWeight.Medium, 0.2.sp),
-        labelSmall = text(11, 16, FontWeight.Bold, 0.4.sp)
+        displayLarge = style(40, 48, FontWeight.Normal),
+        displayMedium = style(36, 44, FontWeight.Normal),
+        displaySmall = style(32, 40, FontWeight.Normal),
+        headlineLarge = style(28, 36, FontWeight.Medium),
+        headlineMedium = style(24, 32, FontWeight.Medium),
+        headlineSmall = style(22, 28, FontWeight.Medium),
+        titleLarge = style(20, 26, FontWeight.Medium),
+        titleMedium = style(16, 22, FontWeight.Medium),
+        titleSmall = style(14, 20, FontWeight.Medium),
+        bodyLarge = style(16, 23, FontWeight.Normal),
+        bodyMedium = style(14, 20, FontWeight.Normal),
+        bodySmall = style(13, 18, FontWeight.Normal),
+        labelLarge = style(14, 20, FontWeight.Medium),
+        labelMedium = style(12, 16, FontWeight.Medium),
+        labelSmall = style(11, 16, FontWeight.Medium)
     )
 }
 
-internal fun style(scheme: ColorScheme, dark: Boolean, reduceMotion: Boolean, accent: Accent = Accent.Violet): PairlyStyle {
-    val (fill, onFill) = accentFill(accent, dark, scheme)
-    val success = if (dark) Color(0xFF86E0AE) else Color(0xFF157F4C)
-    val successContainer = if (dark) Color(0xFF153325) else Color(0xFFE3F5EA)
+internal fun style(scheme: ColorScheme, dark: Boolean, reduceMotion: Boolean, accent: Accent = Accent.System, systemTone: Color? = null): PairlyStyle {
+    val (fill, onFill) = accentFill(accent, systemTone)
+    val success = if (dark) Color(0xFF86E0AE) else Color(0xFF12713F)
+    val successContainer = if (dark) Color(0xFF1D4A34) else Color(0xFFDDF1E5)
     val warning = if (dark) Color(0xFFF2C46B) else Color(0xFF8A5300)
-    val warningContainer = if (dark) Color(0xFF3D2C0E) else Color(0xFFFFF0D6)
-    val hairline = BorderStroke(1.dp, if (dark) NightHairline else Hairline)
+    val warningContainer = if (dark) Color(0xFF4A3712) else Color(0xFFFFEBC7)
     return PairlyStyle(
-        dark = dark, cardRadius = 14.dp,
-        cardColor = if (dark) NightCard else Color.White,
-        cardBorder = hairline,
+        dark = dark, cardRadius = 20.dp,
+        cardColor = scheme.surfaceContainer,
+        cardBorder = null,
         heroBrush = SolidColor(fill), onHero = onFill,
         buttonColor = fill, onButton = onFill,
         iconContainer = scheme.primaryContainer,
-        onIconContainer = if (dark) scheme.primary else scheme.onPrimaryContainer,
-        navContainer = if (dark) NightCard else Color.White,
-        navBorder = hairline,
-        navActive = fill, onNavActive = onFill,
+        onIconContainer = scheme.onPrimaryContainer,
+        navContainer = scheme.background,
+        navBorder = null,
+        navActive = scheme.primaryContainer, onNavActive = scheme.onPrimaryContainer,
         navInactive = scheme.onSurfaceVariant,
         success = success, successContainer = successContainer, warning = warning, warningContainer = warningContainer,
         accents = listOf(scheme.primary, scheme.onSurfaceVariant, success, scheme.primaryContainer),
@@ -289,7 +289,7 @@ fun isDark(themeMode: ThemeMode): Boolean = when (themeMode) {
 @Composable
 fun PairlyTheme(
     themeMode: ThemeMode = ThemeMode.System,
-    accent: Accent = Accent.Violet,
+    accent: Accent = Accent.System,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -304,7 +304,10 @@ fun PairlyTheme(
         } else null
         palette(accent, dark, dynamic)
     }
-    val pairlyStyle = remember(scheme, dark, reduceMotion, accent) { style(scheme, dark, reduceMotion, accent) }
+    val pairlyStyle = remember(scheme, dark, reduceMotion, accent) {
+        val systemTone = if (accent == Accent.System && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(context).primary else null
+        style(scheme, dark, reduceMotion, accent, systemTone)
+    }
     CompositionLocalProvider(LocalPairlyStyle provides pairlyStyle) {
         MaterialTheme(colorScheme = scheme, shapes = PairlyShapes, typography = PairlyTypography, content = content)
     }

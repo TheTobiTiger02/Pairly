@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import dev.pairly.android.R
 import dev.pairly.android.continuity.handoff.Launcher
+import dev.pairly.android.ui.tr
 
 /**
  * Sharing this phone's mobile data with the PC. Android lets no app switch the hotspot on, so the
@@ -18,6 +20,6 @@ object Hotspot {
         // The hotspot page where the phone has one (AOSP and Samsung do), else the network settings.
         val tether = Intent("android.settings.TETHER_SETTINGS")
         val intent = if (tether.resolveActivity(context.packageManager) != null) tether else Intent(Settings.ACTION_WIRELESS_SETTINGS)
-        Launcher.start(context, intent, "Turn on the hotspot for your PC")
+        Launcher.start(context, intent, context.tr(R.string.hotspot_prompt))
     }
 }

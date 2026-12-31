@@ -1,8 +1,5 @@
 package dev.pairly.android.ui.navigation
 
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Box
 import android.net.Uri
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -14,7 +11,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,12 +21,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -38,30 +36,43 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import dev.pairly.android.R
+import dev.pairly.android.continuity.remote.RemoteScreen
+import dev.pairly.android.continuity.ui.ChoiceSheetHost
+import dev.pairly.android.continuity.ui.ContinueScreen
+import dev.pairly.android.continuity.ui.ContinueSettingsScreen
+import dev.pairly.android.continuity.ui.ContinueState
+import dev.pairly.android.continuity.ui.NoticeHost
 import dev.pairly.android.ui.AppState
 import dev.pairly.android.ui.LocaleText
 import dev.pairly.android.ui.UiPrefs
 import dev.pairly.android.ui.components.AppIcon
+import dev.pairly.android.ui.components.imeVisible
 import dev.pairly.android.ui.features.Feature
 import dev.pairly.android.ui.features.FeatureDetailCallbacks
 import dev.pairly.android.ui.features.FeatureDetailScreen
+import dev.pairly.android.ui.features.FeaturesScreen
 import dev.pairly.android.ui.features.PairScreen
+import dev.pairly.android.ui.features.PowerScreen
 import dev.pairly.android.ui.features.ShizukuGuideScreen
+import dev.pairly.android.ui.help.ConnectionCheckScreen
 import dev.pairly.android.ui.help.HelpCallbacks
 import dev.pairly.android.ui.help.HelpScreen
 import dev.pairly.android.ui.home.HomeCallbacks
@@ -70,25 +81,33 @@ import dev.pairly.android.ui.onboarding.PairingCallbacks
 import dev.pairly.android.ui.settings.SettingsCallbacks
 import dev.pairly.android.ui.settings.SettingsScreen
 import dev.pairly.android.ui.theme.Pairly
+import dev.pairly.android.ui.transfers.TransfersScreen
 
 object Routes {
-    const val CONTINUE = "continue"
     const val HOME = "home"
-    const val HELP = "help"
+    const val REMOTE = "remote"
     const val SETTINGS = "settings"
+    const val HELP = "help"
+    const val CHECK = "check"
+    const val CONTINUE = "continue"
+    const val CONTINUE_SETTINGS = "continue/settings"
+    const val TRANSFERS = "transfers"
+    const val FEATURES = "features"
     const val FEATURE = "feature/{key}"
+    const val POWER = "power"
     const val SHIZUKU = "shizuku"
-    const val PAIR = "pair"
+    const val PAIR = "pair?code={code}"
 
     fun feature(feature: Feature) = "feature/${feature.key}"
-    val topLevel = setOf(HOME, CONTINUE, SETTINGS)
+    fun pair(typeCode: Boolean = false) = "pair?code=$typeCode"
+    val topLevel = setOf(HOME, REMOTE, SETTINGS)
 }
 
 private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 private val tabs = listOfNotNull(
     Tab(Routes.HOME, R.string.nav_home, Icons.Rounded.Home),
-    if (android.os.Build.VERSION.SDK_INT >= 29) Tab(Routes.CONTINUE, R.string.continue_title, Icons.Rounded.Devices) else null,
+    if (ContinueState.supported) Tab(Routes.REMOTE, R.string.remote_title, Icons.Rounded.TouchApp) else null,
     Tab(Routes.SETTINGS, R.string.nav_settings, Icons.Rounded.Settings)
 )
 
@@ -107,11 +126,13 @@ class ShellCallbacks(
     val setLanguage: (LocaleText.Language) -> Unit,
     val replayOnboarding: () -> Unit,
     val grantAllWithShizuku: () -> Unit,
-    val setTurnOffWirelessDebugging: (Boolean) -> Unit
+    val setTurnOffWirelessDebugging: (Boolean) -> Unit,
+    val setFeature: (Feature, Boolean) -> Unit,
+    val openWhatsNew: () -> Unit
 )
 
-/** The app after onboarding: Home and Settings in a floating tab bar (a rail on wide screens). */
-@OptIn(ExperimentalSharedTransitionApi::class)
+/** The app after onboarding: Home, Remote and Settings in a tab bar (a rail on wide screens). */
+@OptIn(ExperimentalSharedTransitionApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainShell(
     state: AppState,
@@ -135,7 +156,8 @@ fun MainShell(
             containerColor = Color.Transparent,
             bottomBar = {
                 AnimatedVisibility(
-                    visible = !wide && route in Routes.topLevel,
+                    // Out of the way of the keyboard, which needs the room.
+                    visible = !wide && route in Routes.topLevel && !imeVisible(),
                     enter = slideInVertically { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut()
                 ) {
@@ -173,6 +195,10 @@ fun MainShell(
                         CompositionLocalProvider(LocalSharedScope provides this) {
                             PairlyNavHost(nav, state, prefs, language, callbacks)
                         }
+                    }
+                    if (ContinueState.supported) {
+                        NoticeHost(Modifier.align(Alignment.BottomCenter).widthIn(max = 600.dp))
+                        ChoiceSheetHost()
                     }
                 }
             }
@@ -217,7 +243,8 @@ private fun PairlyNavHost(
     val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { Motion.slideOut(style, forward(pop = true)) }
 
     val openFeature: (Feature) -> Unit = { nav.navigate(Routes.feature(it)) }
-    val openHelp: () -> Unit = { nav.navigate(Routes.HELP) }
+    val openCheck: () -> Unit = { nav.navigate(Routes.CHECK) }
+    val back: () -> Unit = { nav.popBackStack() }
 
     NavHost(
         navController = nav,
@@ -227,50 +254,63 @@ private fun PairlyNavHost(
         popEnterTransition = popEnter,
         popExitTransition = popExit
     ) {
-        composable(Routes.CONTINUE) {
-            dev.pairly.android.continuity.ui.ContinuityPage()
-        }
         composable(Routes.HOME) {
             CompositionLocalProvider(LocalAnimatedScope provides this) {
                 HomeScreen(
                     state,
                     HomeCallbacks(
-                        openFeature = openFeature,
-                        openHelp = openHelp,
-                        openPairing = { nav.navigate(Routes.PAIR) },
+                        pairing = callbacks.pairing,
+                        openPairing = { nav.navigate(Routes.pair(it)) },
                         reconnect = callbacks.reconnect,
-                        syncNow = callbacks.syncNow,
                         sendClipboard = { callbacks.sendClipboard(callbacks.readClipboard()) },
                         sendFiles = callbacks.sendFiles,
-                        openPowerSetup = { nav.navigate(Routes.SHIZUKU) },
-                        grantAllWithShizuku = callbacks.grantAllWithShizuku
-                    )
+                        openContinue = { nav.navigate(Routes.CONTINUE) },
+                        openContinueSettings = { nav.navigate(Routes.CONTINUE_SETTINGS) },
+                        openTransfers = { nav.navigate(Routes.TRANSFERS) },
+                        openCheck = openCheck,
+                        openFeatures = { nav.navigate(Routes.FEATURES) },
+                        openPower = { nav.navigate(Routes.POWER) },
+                        dismissPower = { callbacks.updatePrefs { it.copy(powerOfferDismissed = true) } }
+                    ),
+                    showPowerOffer = !prefs.powerOfferDismissed
                 )
             }
         }
+        composable(Routes.REMOTE) { RemoteScreen(openCheck) }
+        composable(Routes.CONTINUE) { ContinueScreen(back) { nav.navigate(Routes.CONTINUE_SETTINGS) } }
+        composable(Routes.CONTINUE_SETTINGS) { ContinueSettingsScreen(state.permissions, state.shizuku.ready, back) }
+        composable(Routes.TRANSFERS) { TransfersScreen(back) }
+        composable(Routes.CHECK) { ConnectionCheckScreen(state, back) }
+        composable(Routes.FEATURES) { FeaturesScreen(state, openFeature, back) }
         composable(Routes.FEATURE) { backStack ->
             val feature = Feature.fromKey(backStack.arguments?.getString("key")) ?: Feature.Notifications
-            CompositionLocalProvider(LocalAnimatedScope provides this) {
-                FeatureDetailScreen(
-                    feature, state,
-                    FeatureDetailCallbacks(
-                        back = { nav.popBackStack() },
-                        openShizukuGuide = { nav.navigate(Routes.SHIZUKU) },
-                        readClipboard = callbacks.readClipboard,
-                        sendClipboard = callbacks.sendClipboard,
-                        setClipboardSync = callbacks.setClipboardSync
-                    )
+            FeatureDetailScreen(
+                feature, state,
+                FeatureDetailCallbacks(
+                    back = back,
+                    openShizukuGuide = { nav.navigate(Routes.SHIZUKU) },
+                    readClipboard = callbacks.readClipboard,
+                    sendClipboard = callbacks.sendClipboard,
+                    setClipboardSync = callbacks.setClipboardSync,
+                    setFeature = callbacks.setFeature
                 )
-            }
+            )
         }
-        composable(Routes.SHIZUKU) { ShizukuGuideScreen(state) { nav.popBackStack() } }
-        composable(Routes.PAIR) { PairScreen(state, callbacks.pairing) { nav.popBackStack() } }
+        composable(Routes.POWER) {
+            PowerScreen(state, { nav.navigate(Routes.SHIZUKU) }, callbacks.grantAllWithShizuku, callbacks.setTurnOffWirelessDebugging, back)
+        }
+        composable(Routes.SHIZUKU) { ShizukuGuideScreen(state, back) }
+        composable(Routes.PAIR, listOf(navArgument("code") { type = NavType.BoolType; defaultValue = false })) { backStack ->
+            PairScreen(state, callbacks.pairing, back, typeCode = backStack.arguments?.getBoolean("code") == true, openCheck = openCheck)
+        }
         composable(Routes.HELP) {
             HelpScreen(
                 HelpCallbacks(
+                    openCheck = openCheck,
+                    openWhatsNew = callbacks.openWhatsNew,
+                    openPower = { nav.navigate(Routes.POWER) },
                     replayOnboarding = callbacks.replayOnboarding,
-                    openShizukuGuide = { nav.navigate(Routes.SHIZUKU) },
-                    back = { nav.popBackStack() }
+                    back = back
                 )
             )
         }
@@ -280,15 +320,18 @@ private fun PairlyNavHost(
                 SettingsCallbacks(
                     setAutoConnect = callbacks.setAutoConnect,
                     reconnect = callbacks.reconnect,
-                    pairAnother = { nav.navigate(Routes.PAIR) },
+                    syncNow = callbacks.syncNow,
+                    pairAnother = { nav.navigate(Routes.pair()) },
+                    openCheck = openCheck,
                     forget = callbacks.forget,
+                    openFeatures = { nav.navigate(Routes.FEATURES) },
+                    openContinue = { nav.navigate(Routes.CONTINUE_SETTINGS) },
+                    openPower = { nav.navigate(Routes.POWER) },
                     updatePrefs = callbacks.updatePrefs,
                     setLanguage = callbacks.setLanguage,
-                    openHelp = openHelp,
-                    replayOnboarding = callbacks.replayOnboarding,
-                    openPowerSetup = { nav.navigate(Routes.SHIZUKU) },
-                    grantAllWithShizuku = callbacks.grantAllWithShizuku,
-                    setTurnOffWirelessDebugging = callbacks.setTurnOffWirelessDebugging
+                    openHelp = { nav.navigate(Routes.HELP) },
+                    openWhatsNew = callbacks.openWhatsNew,
+                    replayOnboarding = callbacks.replayOnboarding
                 )
             )
         }

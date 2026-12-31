@@ -35,21 +35,28 @@ data class SharedFile(
     val size: Long,
     val sent: Long = 0,
     val status: Status = Status.Waiting,
-    val error: String? = null
+    val error: String? = null,
+    /** Where it is read from, so it can be sent again. */
+    val source: Uri? = null,
+    val startedAt: Long = System.currentTimeMillis()
 ) {
-    enum class Status { Waiting, Sending, Saved, Failed }
+    enum class Status { Waiting, Sending, Saved, Failed, Cancelled }
+
+    val running: Boolean get() = status == Status.Waiting || status == Status.Sending
+    val canRetry: Boolean get() = source != null && (status == Status.Failed || status == Status.Cancelled)
 
     val progress: Float get() = if (size <= 0) (if (status == Status.Saved) 1f else 0f) else (sent.toFloat() / size).coerceIn(0f, 1f)
 }
 
 data class FileShareState(val files: List<SharedFile> = emptyList()) {
-    val active: Boolean get() = files.any { it.status == SharedFile.Status.Waiting || it.status == SharedFile.Status.Sending }
+    val active: Boolean get() = files.any { it.running }
     val done: Boolean get() = files.isNotEmpty() && !active
     val failed: Int get() = files.count { it.status == SharedFile.Status.Failed }
     val saved: Int get() = files.count { it.status == SharedFile.Status.Saved }
     val progress: Float get() {
-        val total = files.sumOf { it.size.coerceAtLeast(1) }
-        return if (total == 0L) 0f else files.sumOf { if (it.status == SharedFile.Status.Saved) it.size.coerceAtLeast(1) else it.sent }.toFloat() / total
+        val counted = files.filter { it.status != SharedFile.Status.Cancelled }
+        val total = counted.sumOf { it.size.coerceAtLeast(1) }
+        return if (total == 0L) 0f else counted.sumOf { if (it.status == SharedFile.Status.Saved) it.size.coerceAtLeast(1) else it.sent }.toFloat() / total
     }
 }
 
@@ -83,13 +90,45 @@ object FileShareSender {
         }
         scope.launch {
             files.forEachIndexed { index, (uri, file) ->
+                if (cancelled(file.id)) return@forEachIndexed
                 val error = runCatching { sendOne(app, uri, file, index, files.size) }.exceptionOrNull()
-                if (error != null) {
+                if (error != null && !cancelled(file.id)) {
                     update(file.id) { it.copy(status = SharedFile.Status.Failed, error = error.message ?: text.getString(R.string.share_failed)) }
                 }
             }
         }
     }
+
+    /** Stops one file: a waiting one never starts, a running one stops and the PC drops what it has. */
+    fun cancel(context: Context, id: String) {
+        val file = mutableState.value.files.firstOrNull { it.id == id && it.running } ?: return
+        update(id) { it.copy(status = SharedFile.Status.Cancelled, error = null) }
+        pendingResults.remove(id)?.complete(JSONObject().put("status", "cancelled"))
+        if (file.status == SharedFile.Status.Sending) {
+            PairlyConnection.send(ProtocolJson.fileShareCancel(ConnectionSettings(context).deviceId, id))
+        }
+    }
+
+    /** Sends a failed or stopped file again, in its old place in the list. */
+    fun retry(context: Context, id: String) {
+        val app = context.applicationContext
+        val old = mutableState.value.files.firstOrNull { it.id == id && it.canRetry } ?: return
+        val uri = old.source ?: return
+        // The PC may still remember the old transfer, so the new attempt gets its own id.
+        val next = old.copy(id = newId(), sent = 0, status = SharedFile.Status.Waiting, error = null)
+        update(id) { next }
+        scope.launch {
+            if (cancelled(next.id)) return@launch
+            val error = runCatching { sendOne(app, uri, next, 0, 1) }.exceptionOrNull()
+            if (error != null && !cancelled(next.id)) {
+                update(next.id) { it.copy(status = SharedFile.Status.Failed, error = error.message ?: LocaleText.of(app).getString(R.string.share_failed)) }
+            }
+        }
+    }
+
+    private fun cancelled(id: String): Boolean = mutableState.value.files.firstOrNull { it.id == id }?.status == SharedFile.Status.Cancelled
+
+    private fun newId(): String = UUID.randomUUID().toString().replace("-", "")
 
     fun clearFinished() {
         mutableState.update { if (it.active) it else FileShareState() }
@@ -122,7 +161,8 @@ object FileShareSender {
         }
 
         try {
-            update(file.id) { it.copy(status = SharedFile.Status.Sending) }
+            update(file.id) { if (it.running) it.copy(status = SharedFile.Status.Sending) else it }
+            check(!cancelled(file.id))
             val accepted = request(file.id) {
                 PairlyConnection.send(ProtocolJson.fileShareStart(deviceId, file.id, file.name, size, resolver.getType(uri), index, total))
             } ?: error(text.getString(R.string.share_pc_outdated))
@@ -136,11 +176,13 @@ object FileShareSender {
                 ?: error(text.getString(R.string.share_unreadable))
             input.use { stream ->
                 while (true) {
+                    check(!cancelled(file.id))
                     val read = readFully(stream, buffer)
                     if (read <= 0) break
                     digest.update(buffer, 0, read)
                     while (PairlyConnection.client.queuedBytes() > MAX_QUEUED_BYTES) {
                         check(PairlyConnection.isReady) { text.getString(R.string.share_connection_lost) }
+                        check(!cancelled(file.id))
                         delay(15)
                     }
                     val chunk = Base64.encodeToString(buffer, 0, read, Base64.NO_WRAP)
@@ -201,6 +243,26 @@ object FileShareSender {
             }
         }
         val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "shared-file"
-        return uri to SharedFile(UUID.randomUUID().toString().replace("-", ""), name?.takeIf { it.isNotBlank() } ?: fallback, size)
+        val known = name?.takeIf { it.isNotBlank() } ?: fallback
+        return uri to SharedFile(newId(), nameByDate(known, dateTaken(resolver, uri)), size, source = uri)
     }
+
+    /**
+     * Android's photo picker hides the real file name and hands out its own number ("41.jpg"),
+     * which says nothing on the PC. The date the picture was taken does.
+     */
+    internal fun nameByDate(name: String, takenAt: Long?, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        if (takenAt == null || takenAt <= 0 || extension.isEmpty() || !name.substringBeforeLast('.').all(Char::isDigit)) return name
+        val prefix = if (extension in setOf("mp4", "mov", "mkv", "webm", "3gp")) "VID" else "IMG"
+        val stamp = java.time.Instant.ofEpochMilli(takenAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+        return "${prefix}_$stamp.$extension"
+    }
+
+    private fun dateTaken(resolver: ContentResolver, uri: Uri): Long? = runCatching {
+        // Not every provider knows the column; those that don't keep their own names.
+        resolver.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+        }
+    }.getOrNull()
 }

@@ -53,3 +53,6 @@ object LocaleText {
         return context.createConfigurationContext(configuration)
     }
 }
+
+/** A text in the app's language, also from services and receivers. */
+fun Context.tr(@androidx.annotation.StringRes id: Int, vararg args: Any): String = LocaleText.of(this).getString(id, *args)

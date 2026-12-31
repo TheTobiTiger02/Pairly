@@ -1,8 +1,6 @@
 package dev.pairly.android.continuity.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.pairly.android.ui.UiPreferences
@@ -18,9 +16,6 @@ object Tokens {
     val Space8 = 32.dp
     val CardRadius = 20.dp
     val ArtRadius = 14.dp
-
-    /** The brand gradient, also used behind activities that have no artwork. */
-    val Brand = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF7C3AED)))
 }
 
 @Composable

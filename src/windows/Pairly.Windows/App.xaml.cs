@@ -52,7 +52,9 @@ public partial class App : System.Windows.Application
 
         Localization.LocalizationSource.Instance.SetLanguage(Preferences.Language);
         ThemeManager.Preference = Preferences.Theme;
-        ThemeManager.Accent = Preferences.Accent ?? "Violet";
+        // Rendered images look the same on every PC, whatever accent Windows has there.
+        if (ScreenshotDirectory is not null) Preferences.Accent = "Blue";
+        ThemeManager.Accent = Preferences.Accent ?? "System";
 
         var startup = ScreenshotDirectory is null && (e.Args.Any(argument =>
             string.Equals(argument, "--background", StringComparison.OrdinalIgnoreCase)) || StartupRegistration.LaunchedByStartupTask());

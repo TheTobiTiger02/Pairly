@@ -14,9 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,16 +22,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -42,7 +37,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -56,16 +50,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pairly.android.R
+import dev.pairly.android.continuity.sharing
+import dev.pairly.android.continuity.ui.SharedLinks
 import dev.pairly.android.features.clipboard.ClipboardImagePreparer
 import dev.pairly.android.features.clipboard.ClipboardSyncController
 import dev.pairly.android.network.ConnectionSettings
 import dev.pairly.android.network.PairlyConnectionService
 import dev.pairly.android.ui.LocaleText
 import dev.pairly.android.ui.UiPreferences
+import dev.pairly.android.ui.components.ListRow
 import dev.pairly.android.ui.components.PrimaryButton
 import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.PairlyTheme
 import dev.pairly.android.ui.theme.Space
+import dev.pairly.android.ui.transfers.Transfer
+import dev.pairly.android.ui.transfers.TransferRow
 
 /**
  * Pairly in Android's share sheet. Text and a single image go to the PC's clipboard (as before);
@@ -86,6 +85,11 @@ class ShareRelayActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             when (val route = ShareRouting.route(intent.action, intent.type, streams(intent), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())) {
                 is ShareRouting.Route.Text -> {
+                    val link = SharedLinks.find(route.text)
+                    if (link != null && sharing(this)) {
+                        askAboutLink(link, route.text)
+                        return
+                    }
                     val queued = ClipboardSyncController.sendPhoneClipboard(this, route.text)
                     finishWithToast(if (queued) R.string.share_text_queued else R.string.share_not_relayed)
                     return
@@ -106,6 +110,30 @@ class ShareRelayActivity : ComponentActivity() {
         setContent {
             PairlyTheme(prefs.themeMode, prefs.accent) {
                 ShareSheet(onClose = ::finish)
+            }
+        }
+    }
+
+    /** A web link can open on the PC or land on its clipboard: the user says which. */
+    private fun askAboutLink(link: String, text: String) {
+        val prefs = UiPreferences.get(this).current
+        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
+        setContent {
+            PairlyTheme(prefs.themeMode, prefs.accent) {
+                LinkSheet(
+                    subject ?: link,
+                    onOpen = {
+                        if (sharing(this)) {
+                            SharedLinks.openOnPc(this, link, subject)
+                            finishWithToast(R.string.share_link_opened)
+                        } else finishWithToast(R.string.share_not_connected)
+                    },
+                    onCopy = {
+                        val queued = ClipboardSyncController.sendPhoneClipboard(this, text)
+                        finishWithToast(if (queued) R.string.share_text_queued else R.string.share_not_relayed)
+                    },
+                    onClose = ::finish
+                )
             }
         }
     }
@@ -170,6 +198,18 @@ object ShareRouting {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun LinkSheet(title: String, onOpen: () -> Unit, onCopy: () -> Unit, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl).navigationBarsPadding().padding(bottom = Space.l)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = Space.s))
+            ListRow(stringResource(R.string.share_link_open), icon = Icons.Rounded.Computer, onClick = onOpen)
+            ListRow(stringResource(R.string.share_link_copy), icon = Icons.Rounded.ContentPaste, onClick = onCopy)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun ShareSheet(onClose: () -> Unit) {
     val state by FileShareSender.state.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -216,7 +256,7 @@ private fun ShareSheet(onClose: () -> Unit) {
                 Spacer(Modifier.height(Space.l))
             }
             LazyColumn(Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                items(state.files, key = { it.id }) { file -> SharedFileRow(file) }
+                items(state.files, key = { it.id }) { file -> TransferRow(Transfer.of(file)) }
             }
             Spacer(Modifier.height(Space.xl))
             PrimaryButton(
@@ -226,39 +266,6 @@ private fun ShareSheet(onClose: () -> Unit) {
                     onClose()
                 }
             )
-        }
-    }
-}
-
-@Composable
-private fun SharedFileRow(file: SharedFile) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
-        Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-            when (file.status) {
-                SharedFile.Status.Saved -> Icon(Icons.Rounded.CheckCircle, stringResource(R.string.share_status_saved), tint = Pairly.style.success)
-                SharedFile.Status.Failed -> Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.share_status_failed), tint = MaterialTheme.colorScheme.error)
-                else -> Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, null, tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-        Spacer(Modifier.width(Space.m))
-        Column(Modifier.weight(1f)) {
-            Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val detail = when {
-                file.status == SharedFile.Status.Failed -> file.error.orEmpty()
-                file.size >= 0 -> formatSize(file.size)
-                else -> ""
-            }
-            if (detail.isNotBlank()) {
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (file.status == SharedFile.Status.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (file.status == SharedFile.Status.Sending) {
-                Spacer(Modifier.height(Space.xs))
-                LinearProgressIndicator(progress = { file.progress }, modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape))
-            }
         }
     }
 }

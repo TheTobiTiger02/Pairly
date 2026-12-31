@@ -1,6 +1,5 @@
 package dev.pairly.android.continuity.mirror
 
-import dev.pairly.android.continuity.Access
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,9 +14,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import dev.pairly.android.R
+import dev.pairly.android.continuity.Access
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.DeviceSoundPayload
 import dev.pairly.android.continuity.protocol.MessageTypes
+import dev.pairly.android.ui.tr
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,8 +95,8 @@ class SoundService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_continuity)
-            .setContentTitle("Playing this device's sound on your PC")
-            .setContentText("Apps that don't allow it stay silent.")
+            .setContentTitle(tr(R.string.sound_active))
+            .setContentText(tr(R.string.sound_active_detail))
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
@@ -104,7 +105,7 @@ class SoundService : Service() {
     private fun ensureChannel() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Sound on your PC", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.sound_channel), NotificationManager.IMPORTANCE_LOW))
         }
     }
 
@@ -122,7 +123,7 @@ class SoundService : Service() {
         /** Asks for Android's consent, then starts. */
         fun start(context: Context) {
             dev.pairly.android.continuity.handoff.Launcher.start(context,
-                Intent(context, SoundConsentActivity::class.java).putExtra("host", Link.hostId), "Play this device's sound on your PC")
+                Intent(context, SoundConsentActivity::class.java).putExtra("host", Link.hostId), context.tr(R.string.remote_sound_there))
         }
 
         fun stop(context: Context) {

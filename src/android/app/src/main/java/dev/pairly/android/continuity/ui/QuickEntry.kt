@@ -1,11 +1,12 @@
 package dev.pairly.android.continuity.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.widget.Toast
+import dev.pairly.android.R
 import dev.pairly.android.continuity.handoff.ContentLinks
 import dev.pairly.android.continuity.handoff.HandoffEngine
 import dev.pairly.android.continuity.handoff.KnownApps
@@ -14,17 +15,16 @@ import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.Activity as ContinuityActivity
 import dev.pairly.android.continuity.protocol.ActivityApp
 import dev.pairly.android.continuity.protocol.ActivityKind
-import dev.pairly.android.continuity.protocol.HandoffDeliverPayload
-import dev.pairly.android.continuity.protocol.MessageTypes
 import dev.pairly.android.continuity.protocol.Playback
 import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.ui.tr
 
-/** Quick Settings tile: tap sends what's playing to the PC; long-press opens Continuity. */
+/** Quick Settings tile: tap sends what's playing to the PC; long-press opens Pairly. */
 class SendToPcTileService : TileService() {
     override fun onStartListening() {
         qsTile?.apply {
             state = if (dev.pairly.android.continuity.sharing(this@SendToPcTileService)) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
-            if (android.os.Build.VERSION.SDK_INT >= 29) subtitle = if (dev.pairly.android.continuity.sharing(this@SendToPcTileService)) HandoffEngine.local.value.firstOrNull()?.title ?: "Nothing playing" else "Not connected"
+            if (android.os.Build.VERSION.SDK_INT >= 29) subtitle = if (dev.pairly.android.continuity.sharing(this@SendToPcTileService)) HandoffEngine.local.value.firstOrNull()?.title ?: tr(R.string.tile_nothing) else tr(R.string.tile_offline)
             updateTile()
         }
     }
@@ -33,41 +33,21 @@ class SendToPcTileService : TileService() {
         if (!dev.pairly.android.continuity.sharing(this@SendToPcTileService)) return
         HandoffEngine.sendTo()
         qsTile?.apply {
-            if (android.os.Build.VERSION.SDK_INT >= 29) subtitle = "Sent"
+            if (android.os.Build.VERSION.SDK_INT >= 29) subtitle = tr(R.string.tile_sent)
             updateTile()
         }
     }
 }
 
-/**
- * "Continue on PC" in the share sheet. A shared link is exact where a media session's title is
- * not, so a YouTube share combined with the live position from the app's session gives an exact
- * handoff.
- */
-class ShareToPcActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        val text = intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
-        val url = text?.let { Regex("https?://\\S+").find(it)?.value }
-        if (url == null || url.length > 8192 || !dev.pairly.android.continuity.sharing(this)) {
-            Toast.makeText(this, if (url == null) "Choose a web link to continue." else "Not connected to your PC.", Toast.LENGTH_SHORT).show()
-            finish()
-            return
-        }
+/** Opens a shared web link on the PC. */
+object SharedLinks {
+    fun find(text: String): String? = Regex("https?://\\S+").find(text)?.value?.takeIf { it.length <= 8192 }
 
-        // ACTION_SEND can also come directly from another app. Confirm before pausing or opening anything.
-        android.app.AlertDialog.Builder(this)
-            .setTitle(dev.pairly.android.R.string.continue_send)
-            .setMessage(url)
-            .setNegativeButton(android.R.string.cancel) { _, _ -> finish() }
-            .setPositiveButton(dev.pairly.android.R.string.continue_send) { _, _ ->
-                if (dev.pairly.android.continuity.sharing(this)) sendLink(url) else finish()
-            }
-            .setOnCancelListener { finish() }
-            .show()
-    }
-
-    private fun sendLink(url: String) {
+    /**
+     * A shared link is exact where a media session's title is not, so a YouTube share combined with
+     * the live position from the app's session gives an exact handoff.
+     */
+    fun openOnPc(context: Context, url: String, subject: String?) {
         // The share sheet hides who shared, so the app is inferred from the link itself.
         // Any build of it: ReVanced shares YouTube links too.
         val sourceApp = when {
@@ -83,20 +63,17 @@ class ShareToPcActivity : Activity() {
         val duration = session?.metadata?.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         session?.transportControls?.pause()
 
-        val title = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: session?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: url
-        val activity = ContinuityActivity(
+        val title = subject ?: session?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: url
+        HandoffEngine.send(ContinuityActivity(
             id = "share:${Wire.newId()}",
             deviceId = Link.deviceId,
             kind = if (session != null) ActivityKind.WebMedia else ActivityKind.WebPage,
             title = title,
-            app = ActivityApp(sourcePackage?.let { MediaSessions.appName(this, it) } ?: "Share", sourcePackage ?: "share"),
+            app = ActivityApp(sourcePackage?.let { MediaSessions.appName(context, it) } ?: "Share", sourcePackage ?: "share"),
             updatedAt = Wire.time(),
             url = if (ContentLinks.youTubeVideoId(url) != null) ContentLinks.withYouTubeTime(url, position) else url,
             playback = session?.let { Playback(position, duration, playing = false, capturedAt = Wire.time()) }
-        )
-        HandoffEngine.send(activity)
-        Toast.makeText(this, "Continuing on your PC", Toast.LENGTH_SHORT).show()
-        finish()
+        ))
     }
 }
 
@@ -110,8 +87,8 @@ class GetFromPcTileService : TileService() {
         qsTile?.apply {
             state = if (dev.pairly.android.continuity.sharing(this@GetFromPcTileService) && activity != null) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
             if (android.os.Build.VERSION.SDK_INT >= 29) subtitle = when {
-                !dev.pairly.android.continuity.sharing(this@GetFromPcTileService) -> "Not connected"
-                activity == null -> "Nothing on your PC"
+                !dev.pairly.android.continuity.sharing(this@GetFromPcTileService) -> tr(R.string.tile_offline)
+                activity == null -> tr(R.string.tile_nothing_pc)
                 else -> activity.title
             }
             updateTile()

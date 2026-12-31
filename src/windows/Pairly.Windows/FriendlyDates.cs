@@ -42,6 +42,9 @@ internal sealed class SmsMessageViewModel
     public bool FromMe { get; }
     public DateTimeOffset SentAt { get; }
     public string? DayHeader { get; }
+    public string Code => FromMe ? string.Empty : OneTimeCode.Find(Body);
+    public bool HasCode => Code.Length > 0;
+    public string CodeText => HasCode ? L.F("copy_code", Code) : string.Empty;
     public bool HasDayHeader => DayHeader is not null;
     public string TimeText => SentAt.LocalDateTime.ToString("t", LocalizationSource.Instance.Culture);
 

@@ -75,11 +75,8 @@ fun PairlyApp(
         onPairingLinkHandled()
         when {
             link == null -> PairlyConnection.updateState(ConnectionPhase.Rejected, invalidLink)
-            state.hasPairing -> linkAwaitingConfirmation = link
-            else -> {
-                if (!prefs.onboardingDone) viewModel.updatePrefs { it.copy(onboardingStep = OnboardingStep.Pair) }
-                viewModel.pairWithLink(link)
-            }
+            // Any app or web page can open such a link, so nothing connects before the user says so.
+            else -> linkAwaitingConfirmation = link
         }
     }
 
@@ -148,7 +145,11 @@ fun PairlyApp(
                                     android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            setTurnOffWirelessDebugging = viewModel::setTurnOffWirelessDebugging
+                            setTurnOffWirelessDebugging = viewModel::setTurnOffWirelessDebugging,
+                            setFeature = viewModel::setFeature,
+                            openWhatsNew = {
+                                viewModel.openWhatsNew { android.widget.Toast.makeText(context, R.string.whats_new_unavailable, android.widget.Toast.LENGTH_SHORT).show() }
+                            }
                         )
                     )
                 }
@@ -162,9 +163,18 @@ fun PairlyApp(
                 AlertDialog(
                     onDismissRequest = { linkAwaitingConfirmation = null },
                     title = { Text(stringResource(R.string.repair_dialog_title, link.pcName)) },
-                    text = { Text(stringResource(R.string.repair_dialog_body, state.pcName.ifBlank { stringResource(R.string.paired_pc_fallback) })) },
+                    text = {
+                        Text(
+                            if (state.hasPairing) stringResource(R.string.repair_dialog_body, state.pcName.ifBlank { stringResource(R.string.paired_pc_fallback) })
+                            else stringResource(R.string.link_dialog_body)
+                        )
+                    },
                     confirmButton = {
-                        TextButton(onClick = { linkAwaitingConfirmation = null; viewModel.pairWithLink(link) }) {
+                        TextButton(onClick = {
+                            linkAwaitingConfirmation = null
+                            if (!prefs.onboardingDone) viewModel.updatePrefs { it.copy(onboardingStep = OnboardingStep.Pair) }
+                            viewModel.pairWithLink(link)
+                        }) {
                             Text(stringResource(R.string.action_pair))
                         }
                     },

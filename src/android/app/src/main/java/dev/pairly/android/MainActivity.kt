@@ -151,7 +151,13 @@ class MainActivity : ComponentActivity(), FeatureActions {
             }
             Feature.Files -> requestAllFilesAccess()
             Feature.RemoteControl -> openAccessibilitySettings()
-            Feature.Mirroring -> start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            Feature.Mirroring -> {
+                val opened = start(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                // Since Android 11 this opens the list of all apps, not Pairly's own switch.
+                if (opened && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Settings.canDrawOverlays(this)) {
+                    android.widget.Toast.makeText(this, LocaleText.of(this).getString(R.string.feature_mirror_step2), android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
             Feature.Background -> {
                 // Already exempt from Android's battery optimization? Then the remaining risk on a
                 // Galaxy is One UI's own sleeping apps list, which isIgnoringBatteryOptimizations() can't see.
@@ -162,6 +168,16 @@ class MainActivity : ComponentActivity(), FeatureActions {
                 }
             }
             Feature.Clipboard -> shizuku(ShizukuAction.OpenShizuku)
+        }
+    }
+
+    override fun openPermission(feature: Feature) {
+        when (feature) {
+            Feature.Messages, Feature.Calls, Feature.Photos -> openAppInfo()
+            Feature.AppAlerts -> openAppNotificationSettings()
+            Feature.Background -> if (!start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) openAppInfo()
+            Feature.Files -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) requestAllFilesAccess() else openAppInfo()
+            else -> enable(feature)
         }
     }
 
@@ -352,6 +368,11 @@ class MainActivity : ComponentActivity(), FeatureActions {
     override fun onPause() {
         MirrorConsentGate.onAppHidden()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) dev.pairly.android.continuity.remote.WindowsSession.disconnect()
+        super.onDestroy()
     }
 
     override fun onStop() {

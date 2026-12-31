@@ -182,11 +182,13 @@ public partial class MainWindow
             },
             now);
         UpdateNowPlaying();
-        _receivedFiles.Clear();
-        _receivedFiles.Add(new ReceivedFileViewModel(de ? "Bordkarte.pdf" : "Boarding pass.pdf", @"C:\Users\You\Downloads\Pairly\b.pdf", 96_512));
-        _receivedFiles.Add(new ReceivedFileViewModel("PXL_20261102_184512.jpg", @"C:\Users\You\Downloads\Pairly\p.jpg", 3_512_330));
-        ReceivedFilesList.ItemsSource = _receivedFiles;
-        ReceivedFilesCard.Visibility = Visibility.Visible;
+        _transfers.Clear();
+        foreach (var name in new[] { "PXL_20261102_184512.jpg", de ? "Bordkarte.pdf" : "Boarding pass.pdf" })
+        {
+            var done = new TransferViewModel(name, toPhone: false) { SavedPath = @"C:\Users\You\Downloads\Pairly\" + name };
+            done.Finish(TransferState.Done);
+            AddTransfer(done);
+        }
 
         StatusText.Text = de ? "Pixel 8 ist verbunden." : "Pixel 8 is connected.";
     }

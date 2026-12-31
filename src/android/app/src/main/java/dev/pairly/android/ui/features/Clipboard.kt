@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +40,6 @@ import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.components.PrimaryButton
 import dev.pairly.android.ui.components.SecondaryButton
 import dev.pairly.android.ui.components.StatusPill
-import dev.pairly.android.ui.components.SwitchRow
 import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.onSuccess
 import dev.pairly.android.ui.theme.Space
@@ -91,23 +89,14 @@ fun ClipboardSendCard(readClipboard: () -> String, send: (String) -> Boolean, mo
     }
 }
 
-/** Background sync switch plus where Shizuku stands. */
+/** Whether the clipboard also syncs while Pairly is closed, and how to get there. */
 @Composable
 fun ClipboardBackgroundCard(
     status: ShizukuStatus,
-    syncEnabled: Boolean,
-    onSyncEnabled: (Boolean) -> Unit,
     onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     PairlyCard(modifier.fillMaxWidth()) {
-        SwitchRow(
-            stringResource(R.string.clipboard_auto_title),
-            stringResource(R.string.clipboard_auto_detail),
-            checked = syncEnabled,
-            onCheckedChange = onSyncEnabled
-        )
-        Spacer(Modifier.height(Space.s))
         StatusPill(
             stringResource(if (status.working) R.string.clipboard_background_on else R.string.clipboard_background_off),
             if (status.working) PillTone.Positive else PillTone.Neutral
@@ -116,7 +105,9 @@ fun ClipboardBackgroundCard(
         if (status.ready) {
             Text(stringResource(R.string.clipboard_restart_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            PrimaryButton(stringResource(R.string.feature_clipboard_action), onClick = onOpenGuide)
+            Text(stringResource(R.string.clipboard_android_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(Space.m))
+            SecondaryButton(stringResource(R.string.feature_clipboard_action), onClick = onOpenGuide)
         }
     }
 }

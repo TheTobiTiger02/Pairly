@@ -106,7 +106,7 @@
     </LinearGradientBrush>
 
     <!-- The phone card and the selected page; ThemeManager sets them for the chosen style and accent. -->
-    <SolidColorBrush x:Key="HeroBrush" Color="#FF24232D" />
     <SolidColorBrush x:Key="NavSelectedBrush" Color="#FFC4B5FD" />
     <SolidColorBrush x:Key="NavSelectedTextBrush" Color="#FF17161F" />
+    <SolidColorBrush x:Key="AvatarBrush" Color="#FF3A3F45" />
 </ResourceDictionary>

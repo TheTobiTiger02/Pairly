@@ -409,6 +409,8 @@ public partial class MirrorWindow : Window
             _player = player;
 
             ShowPlaying();
+            UpdateControlHint();
+            PositionControls();
             ApplyVideoSize(player, format.Width, format.Height);
             StartPendingControl();
         }
@@ -552,6 +554,22 @@ public partial class MirrorWindow : Window
         }
     }
 
+    private bool _controlAllowed = true;
+
+    /// <summary>Whether the phone acts on clicks and keys. Without its permission it only shows its screen.</summary>
+    public bool ControlAllowed
+    {
+        get => _controlAllowed;
+        set
+        {
+            _controlAllowed = value;
+            UpdateControlHint();
+        }
+    }
+
+    private void UpdateControlHint() =>
+        _topBar.ControlHint.Visibility = _isPlaying && !_controlAllowed && !IsAdbSession ? Visibility.Visible : Visibility.Collapsed;
+
     private void ShowControls()
     {
         if (_draggingCaption || !IsLoaded || WindowState == WindowState.Minimized)
@@ -610,7 +628,12 @@ public partial class MirrorWindow : Window
         _topBar.BarBorder.CornerRadius = new CornerRadius(_isFullScreen ? 0 : 8, _isFullScreen ? 0 : 8, 0, 0);
 
         _controlBar.Left = topLeft.X + ((width - _controlBar.ActualWidth) / 2);
-        _controlBar.Top = bottomRight.Y - _controlBar.ActualHeight;
+        // Below the window, so the phone's own bottom edge stays free, unless there is no room there.
+        var overlap = 8.0; // the bar's own transparent margin
+        var workArea = target.TransformFromDevice.Transform(new Point(0, System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea.Bottom)).Y;
+        var fitsBelow = !_isFullScreen && WindowState == WindowState.Normal && _isPlaying
+            && bottomRight.Y - overlap + _controlBar.ActualHeight <= workArea;
+        _controlBar.Top = fitsBelow ? bottomRight.Y - overlap : bottomRight.Y - _controlBar.ActualHeight;
     }
 
     private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

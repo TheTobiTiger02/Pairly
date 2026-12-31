@@ -624,7 +624,9 @@ public sealed class WindowStreamService : IDisposable
         public void SetFit(bool fit, bool restart = true)
         {
             if (Desktop) return;
-            if (fit && _savedPlacement is null && !DesktopWindows.IsFullscreen(window))
+            // A window with a fixed size (a dialog, Calculator-style tools) keeps its layout when it is
+            // stretched, so its content would end up tiny in a corner. It is shown as it is instead.
+            if (fit && _savedPlacement is null && !DesktopWindows.IsFullscreen(window) && DesktopWindows.CanResize(window))
             {
                 _savedPlacement = DesktopWindows.SavePlacement(window);
                 var target = DesktopWindows.FitRect(DesktopWindows.WorkAreaOf(window), (double)_width / _height);

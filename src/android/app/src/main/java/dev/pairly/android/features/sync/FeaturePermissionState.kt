@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import dev.pairly.android.features.notifications.NotificationRelayService
 import dev.pairly.android.features.shizuku.ShizukuHelper
 import dev.pairly.android.features.shizuku.ShizukuHelperLifecycle
+import dev.pairly.android.ui.features.Feature as FeatureKey
 
 object FeaturePermissionState {
     private const val PREFS = "pairly_feature_permissions"
@@ -19,23 +20,26 @@ object FeaturePermissionState {
 
     fun permissions(context: Context, mirroringActive: Boolean = false): Map<String, String> {
         val snapshot = dev.pairly.android.ui.features.PermissionSnapshot.read(context)
-        fun state(feature: dev.pairly.android.ui.features.Feature) = if (snapshot.isOn(feature)) "granted" else "needs_user_action"
+        // Switched off in Pairly's own settings: the permission may be there, the PC gets nothing.
+        fun shared(feature: FeatureKey, state: () -> String) = if (snapshot.isOff(feature)) "disabled" else state()
+        fun state(feature: FeatureKey) = shared(feature) { if (snapshot.isOn(feature)) "granted" else "needs_user_action" }
         return mapOf(
             "clipboard" to "granted",
             "clipboardBackground" to if (!dev.pairly.android.network.ConnectionSettings(context).clipboardSyncEnabled) "disabled"
                 else if (ShizukuHelper.helperState.value == ShizukuHelperLifecycle.State.Ready) "granted" else "needs_user_action",
-            "photos" to if (hasPhotoAccess(context)) "granted" else runtimePermissionState(context, photoPermissions(context), KEY_PHOTOS_DENIED),
-            "notifications" to notificationState(context),
-            "sms" to runtimePermissionState(context, smsPermissions(), KEY_SMS_DENIED),
-            "mirroring" to if (mirroringActive) "granted" else "needs_user_action",
+            "photos" to shared(FeatureKey.Photos) { if (hasPhotoAccess(context)) "granted" else runtimePermissionState(context, photoPermissions(context), KEY_PHOTOS_DENIED) },
+            "notifications" to shared(FeatureKey.Notifications) { notificationState(context) },
+            "sms" to shared(FeatureKey.Messages) { runtimePermissionState(context, smsPermissions(), KEY_SMS_DENIED) },
+            "mirroring" to shared(FeatureKey.Mirroring) { if (mirroringActive) "granted" else "needs_user_action" },
             // For the PC's setup checklist and status.
-            "calls" to state(dev.pairly.android.ui.features.Feature.Calls),
-            "files" to state(dev.pairly.android.ui.features.Feature.Files),
-            "control" to if (ShizukuHelper.helperCheck.value == ShizukuHelper.HelperCheck.Working) "granted" else state(dev.pairly.android.ui.features.Feature.RemoteControl),
-            "background" to state(dev.pairly.android.ui.features.Feature.Background),
-            // Power mode (Shizuku): ready | helperFailed | notRunning | notAllowed | notInstalled
+            "calls" to state(FeatureKey.Calls),
+            "files" to state(FeatureKey.Files),
+            "control" to if (ShizukuHelper.helperCheck.value == ShizukuHelper.HelperCheck.Working) shared(FeatureKey.RemoteControl) { "granted" } else state(FeatureKey.RemoteControl),
+            "background" to state(FeatureKey.Background),
+            // Power mode (Shizuku): ready | helperFailed | notRunning | notAllowed | notInstalled.
+            // Installed but never started is not set up yet, which is not the same as stopped.
             "powerMode" to if (ShizukuHelper.status.value.ready && ShizukuHelper.helperCheck.value == ShizukuHelper.HelperCheck.Failed) "helperFailed"
-                else ShizukuHelper.status.value.wireName
+                else ShizukuHelper.status.value.let { if (it.installed && !it.running && !it.hasRunBefore) "notInstalled" else it.wireName }
         )
     }
 

@@ -1,89 +1,138 @@
 package dev.pairly.android.continuity.remote
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
-import android.widget.ArrayAdapter
-import android.widget.EditText
-import android.widget.Toast
-import androidx.core.widget.doAfterTextChanged
+import android.util.Base64
+import dev.pairly.android.R
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.StreamOffer
 import dev.pairly.android.continuity.protocol.Wire
 import dev.pairly.android.continuity.stream.StreamViewerActivity
-import kotlinx.serialization.Serializable
+import dev.pairly.android.ui.tr
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
+/** The PC's desktop, open windows and apps, and opening one of them here. Shown by [PcWindowsActivity]. */
 internal object RemoteViews {
-    @Serializable data class Target(val key: String, val name: String, val running: Boolean) {
-        override fun toString() = if (running) "●  $name" else name
-    }
+    @Serializable data class Target(val key: String, val name: String, val running: Boolean, val app: String? = null)
     @Serializable data class Reply(val requestId: String, val desktop: Boolean = false,
         val targets: List<Target> = emptyList(), val offer: StreamOffer? = null,
         val profile: String = "", val error: String? = null,
-        val pin: String? = null, val machine: String = "")
+        val pin: String? = null, val machine: String = "", val icons: Map<String, String>? = null)
+    /** A small picture of one window; they follow the list one by one. */
+    @Serializable data class Preview(val requestId: String, val key: String, val image: String)
+
+    data class Page(
+        val loading: Boolean = false,
+        /** The key being opened right now. */
+        val opening: String? = null,
+        val desktop: Boolean = false,
+        val targets: List<Target> = emptyList(),
+        val icons: Map<String, Bitmap> = emptyMap(),
+        val previews: Map<String, Bitmap> = emptyMap(),
+        val error: String? = null,
+        /** The PC is locked and offers to sign in from here. */
+        val signIn: Boolean = false
+    )
+
+    const val DESKTOP = "desktop"
+    private const val TIMEOUT_MS = 12_000L
     private val main = Handler(Looper.getMainLooper())
-    private var pending = ""
+    private val pageFlow = MutableStateFlow(Page())
+    val page: StateFlow<Page> = pageFlow.asStateFlow()
+    @Volatile private var pending = ""
+    @Volatile private var listed = ""
     private var owner = WeakReference<Activity>(null)
 
-    fun choose(activity: Activity) = request(activity, "list")
+    /** Opens the page to pick from (or brings it back and loads it again). */
+    fun choose(activity: Activity) =
+        activity.startActivity(Intent(activity, PcWindowsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+
+    fun load(activity: Activity) {
+        pageFlow.value = Page(loading = true)
+        request(activity, "list")
+    }
+
+    fun open(activity: Activity, key: String) {
+        if (pageFlow.value.opening != null) return
+        pageFlow.update { it.copy(opening = key, error = null) }
+        request(activity, key)
+    }
 
     private fun request(activity: Activity, target: String) {
         val id = Wire.newId()
         owner = WeakReference(activity)
         pending = id
-        Link.send("pc.view", mapOf("requestId" to id, "target" to target))
+        if (target == "list") listed = id
+        Link.send("pc.view", buildJsonObject {
+            put("requestId", id)
+            put("target", target)
+            put("previews", true)
+        })
         main.postDelayed({
-            if (pending == id) {
-                owner.get()?.let { Toast.makeText(it, "PC unavailable. Check the connection and update Pairly.", Toast.LENGTH_LONG).show() }
-                pending = ""
-                owner.clear()
-            }
-        }, 12000)
+            if (pending != id) return@postDelayed
+            pending = ""
+            pageFlow.update { it.copy(loading = false, opening = null, error = activity.tr(R.string.views_no_answer)) }
+        }, TIMEOUT_MS)
     }
 
-    fun clear() { main.post { pending = ""; owner.clear() } }
+    /** [activity] is gone. A page opened since then keeps what it loads. */
+    fun closed(activity: Activity) {
+        if (owner.get() === activity) clear()
+    }
+
+    fun clear() {
+        main.post {
+            pending = ""
+            listed = ""
+            owner.clear()
+            pageFlow.value = Page()
+        }
+    }
 
     fun receive(reply: Reply) {
+        val icons = reply.icons.orEmpty().mapNotNull { (app, image) -> decode(image)?.let { app to it } }.toMap()
         main.post {
-            if (reply.requestId != pending) {
+            val activity = owner.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+            if (reply.requestId != pending || activity == null) {
                 reply.offer?.let { Link.send("stream.control", mapOf("sessionId" to it.sessionId, "action" to "stop")) }
                 return@post
             }
             pending = ""
-            val activity = owner.get()
-            owner.clear()
-            if (activity == null || activity.isFinishing || activity.isDestroyed || !activity.window.decorView.isShown) {
-                reply.offer?.let { Link.send("stream.control", mapOf("sessionId" to it.sessionId, "action" to "stop")) }
-                return@post
+            val offer = reply.offer
+            when {
+                reply.pin != null -> {
+                    pageFlow.value = Page(signIn = true)
+                    WindowsSession.prompt(activity, reply.machine, reply.pin)
+                }
+                reply.error != null -> pageFlow.update { it.copy(loading = false, opening = null, error = reply.error) }
+                offer != null -> {
+                    pageFlow.update { it.copy(opening = null) }
+                    activity.startActivity(StreamViewerActivity.intent(activity, offer.sessionId, Link.hostId, null,
+                        width = offer.width, height = offer.height).putExtra("viewProfile", reply.profile).putExtra("viewTitle", offer.title))
+                    activity.finish()
+                }
+                else -> pageFlow.update { it.copy(loading = false, desktop = reply.desktop, targets = reply.targets, icons = icons) }
             }
-            if (reply.pin != null) {
-                WindowsSession.prompt(activity, reply.machine, reply.pin)
-                return@post
-            }
-            if (reply.error != null) {
-                Toast.makeText(activity, reply.error, Toast.LENGTH_LONG).show()
-                return@post
-            }
-            reply.offer?.let {
-                activity.startActivity(StreamViewerActivity.intent(activity, it.sessionId, Link.hostId, null,
-                    width = it.width, height = it.height).putExtra("viewProfile", reply.profile).putExtra("viewTitle", it.title))
-                return@post
-            }
-            val entries = buildList {
-                if (reply.desktop) add(Target("desktop", "Desktop", true))
-                addAll(reply.targets)
-            }
-            val adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, entries)
-            val search = EditText(activity).apply {
-                hint = if (java.util.Locale.getDefault().language == "de") "Fenster und Apps suchen" else "Search windows and apps"
-                isSingleLine = true
-                doAfterTextChanged { adapter.filter.filter(it.toString()) }
-            }
-            AlertDialog.Builder(activity).setCustomTitle(search)
-                .setAdapter(adapter) { _, i -> adapter.getItem(i)?.let { request(activity, it.key) } }
-                .setNegativeButton(android.R.string.cancel, null).show()
         }
     }
+
+    fun receive(preview: Preview) {
+        if (preview.requestId != listed) return
+        val image = decode(preview.image) ?: return
+        main.post { if (preview.requestId == listed) pageFlow.update { it.copy(previews = it.previews + (preview.key to image)) } }
+    }
+
+    private fun decode(image: String): Bitmap? =
+        runCatching { Base64.decode(image, Base64.DEFAULT) }.getOrNull()?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
 }

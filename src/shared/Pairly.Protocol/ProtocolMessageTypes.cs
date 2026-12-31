@@ -78,6 +78,7 @@ public static class ProtocolMessageTypes
     public const string FileShareStart = "file.share.start";
     public const string FileShareChunk = "file.share.chunk";
     public const string FileShareComplete = "file.share.complete";
+    public const string FileShareCancel = "file.share.cancel";
     public const string FileShareResult = "file.share.result";
     public const string FileShareReceived = "file.share.received";
     public const string AppsListRequest = "apps.list.request";
@@ -108,6 +109,7 @@ public static class ProtocolMessageTypes
         FileShareStart,
         FileShareChunk,
         FileShareComplete,
+        FileShareCancel,
         FileShareResult,
         FileShareReceived,
         MediaIndexRequest,

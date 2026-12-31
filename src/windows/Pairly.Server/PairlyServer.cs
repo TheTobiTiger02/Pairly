@@ -42,6 +42,9 @@ public sealed class PairlyServer
     public Adb.AdbMirrorLauncher? AdbMirror =>
         _app?.Services.GetService<Adb.AdbMirrorLauncher>();
 
+    /// <summary>Files on their way from a phone. Null until the host is running.</summary>
+    public FileShareReceiver? FileShares => _app?.Services.GetService<FileShareReceiver>();
+
     /// <summary>Sends PC files to a phone. Null until the host is running.</summary>
     public Streaming.FilePushService? FilePush =>
         _app?.Services.GetService<Streaming.FilePushService>();
@@ -332,8 +335,23 @@ public sealed class PairlyServer
 
         app.UseWebSockets(new WebSocketOptions
         {
-            KeepAliveInterval = TimeSpan.FromSeconds(20),
-            KeepAliveTimeout = TimeSpan.FromSeconds(60)
+            // Any WebSocket client answers these pings by itself, so a phone that lost its network
+            // is noticed within 25 seconds, whatever version of Pairly it runs.
+            KeepAliveInterval = TimeSpan.FromSeconds(10),
+            KeepAliveTimeout = TimeSpan.FromSeconds(15)
+        });
+
+        // The loopback endpoints have no password, so no web page may use them.
+        app.Use(async (context, next) =>
+        {
+            if (!LocalRequestPolicy.Allows(context.Request))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new { message = "Web pages cannot use Pairly." });
+                return;
+            }
+
+            await next();
         });
 
         // Phones only need the authenticated WebSocket transport. Every

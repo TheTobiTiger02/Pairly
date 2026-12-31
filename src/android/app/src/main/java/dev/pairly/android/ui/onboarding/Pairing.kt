@@ -32,7 +32,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -57,16 +57,17 @@ import dev.pairly.android.network.DiscoveredPc
 import dev.pairly.android.network.PairingLink
 import dev.pairly.android.ui.AppState
 import dev.pairly.android.ui.LocalFeatureActions
+import dev.pairly.android.ui.components.CardEndingInButton
 import dev.pairly.android.ui.components.ListRow
 import dev.pairly.android.ui.components.NumberedSteps
 import dev.pairly.android.ui.components.PairlyCard
+import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.components.PrimaryButton
 import dev.pairly.android.ui.components.QuietButton
 import dev.pairly.android.ui.components.SecondaryButton
 import dev.pairly.android.ui.components.StatusDot
 import dev.pairly.android.ui.components.connectionLabel
 import dev.pairly.android.ui.components.tone
-import dev.pairly.android.ui.components.PillTone
 import dev.pairly.android.ui.theme.Pairly
 import dev.pairly.android.ui.theme.Space
 
@@ -82,9 +83,16 @@ private const val PAIRING_CODE_LENGTH = 6
 
 /** QR scan first; a code plus PC list (and a manual address) for phones without Play services. */
 @Composable
-fun PairingContent(state: AppState, callbacks: PairingCallbacks, modifier: Modifier = Modifier) {
+fun PairingContent(
+    state: AppState,
+    callbacks: PairingCallbacks,
+    modifier: Modifier = Modifier,
+    startWithCode: Boolean = false,
+    openCheck: (() -> Unit)? = null
+) {
     val actions = LocalFeatureActions.current
-    var showCodeEntry by rememberSaveable { mutableStateOf(!actions.canScanQr) }
+    var showCodeEntry by rememberSaveable { mutableStateOf(startWithCode || !actions.canScanQr) }
+    LaunchedEffect(Unit) { if (showCodeEntry && state.discoveredPcs.isEmpty()) callbacks.discover() }
     var scanError by remember { mutableStateOf(false) }
     val busy = state.connection.phase in setOf(ConnectionPhase.Connecting, ConnectionPhase.Authenticating)
 
@@ -118,6 +126,9 @@ fun PairingContent(state: AppState, callbacks: PairingCallbacks, modifier: Modif
 
         if (state.connection.detail.isNotBlank() && state.connection.phase != ConnectionPhase.Ready) {
             ConnectionNotice(state.connection)
+            if (openCheck != null && state.connection.phase == ConnectionPhase.Rejected) {
+                QuietButton(stringResource(R.string.check_title), onClick = openCheck)
+            }
         }
 
         if (actions.canScanQr) {
@@ -185,7 +196,7 @@ private fun CodeEntry(state: AppState, callbacks: PairingCallbacks, busy: Boolea
                 icon = Icons.Rounded.Search
             )
         } else {
-            PairlyCard(Modifier.fillMaxWidth()) {
+            PairlyCard(Modifier.fillMaxWidth(), contentPadding = CardEndingInButton) {
                 state.discoveredPcs.forEach { pc ->
                     ListRow(
                         title = pc.name,

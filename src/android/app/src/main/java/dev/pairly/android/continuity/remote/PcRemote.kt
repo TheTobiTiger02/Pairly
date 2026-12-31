@@ -21,6 +21,7 @@ import dev.pairly.android.continuity.protocol.Activity
 import dev.pairly.android.continuity.protocol.MediaActions
 import dev.pairly.android.continuity.protocol.PeerInfo
 import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.ui.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,7 +96,7 @@ object PcRemote {
         media.setMetadata(MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, activity.title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, activity.subtitle ?: activity.app.name)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, "On ${pc.name}")
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, context.tr(R.string.on_device, pc.name))
             .putLong(MediaMetadata.METADATA_KEY_DURATION, playback.durationMs)
             .apply { artwork?.let { putBitmap(MediaMetadata.METADATA_KEY_ART, it) } }
             .build())
@@ -120,19 +121,19 @@ object PcRemote {
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_continuity)
             .setContentTitle(activity.title)
-            .setContentText("${activity.app.name} on ${pc.name}")
+            .setContentText("${activity.app.name} · ${pc.name}")
             .setLargeIcon(artwork)
             .setOngoing(playback.playing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(Notification.MediaStyle().setMediaSession(media.sessionToken).setShowActionsInCompactView(0, 1, 2))
-            .addAction(action(context, 1, android.R.drawable.ic_media_rew, "Back 10 s", ACTION_REWIND))
+            .addAction(action(context, 1, android.R.drawable.ic_media_rew, context.tr(R.string.media_back_10), ACTION_REWIND))
             .addAction(if (playback.playing) {
-                action(context, 2, android.R.drawable.ic_media_pause, "Pause", ACTION_TOGGLE)
+                action(context, 2, android.R.drawable.ic_media_pause, context.tr(R.string.media_pause), ACTION_TOGGLE)
             } else {
-                action(context, 2, android.R.drawable.ic_media_play, "Play", ACTION_TOGGLE)
+                action(context, 2, android.R.drawable.ic_media_play, context.tr(R.string.media_play), ACTION_TOGGLE)
             })
-            .addAction(action(context, 3, android.R.drawable.ic_media_ff, "Forward 10 s", ACTION_FORWARD))
-            .addAction(action(context, 4, R.drawable.ic_continuity, "Continue here", ACTION_CONTINUE))
+            .addAction(action(context, 3, android.R.drawable.ic_media_ff, context.tr(R.string.media_forward_10), ACTION_FORWARD))
+            .addAction(action(context, 4, R.drawable.ic_continuity, context.tr(R.string.continue_here), ACTION_CONTINUE))
             .build()
         runCatching { context.getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification) }
     }
@@ -157,8 +158,8 @@ object PcRemote {
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) != null) return
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Playing on your PC", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Controls for what your PC is playing."
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.tr(R.string.now_playing_pc), NotificationManager.IMPORTANCE_LOW).apply {
+            description = context.tr(R.string.channel_pc_media)
             setShowBadge(false)
         })
     }

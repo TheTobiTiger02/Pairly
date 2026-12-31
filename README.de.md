@@ -16,9 +16,9 @@ Nachrichten, Benachrichtigungen, Fotos, Dateien, eine gemeinsame Zwischenablage 
 
 [![Neueste Version](https://img.shields.io/github/v/release/TheTobiTiger02/Pairly?label=neueste&color=4F5BE8)](https://github.com/TheTobiTiger02/Pairly/releases/latest)
 
-<img src="docs/screenshots/windows.png" width="820" alt="Pairly unter Windows: Startseite und Kopplung bei der Einrichtung">
+<img src="docs/screenshots/windows.png" width="820" alt="Pairly unter Windows: Startseite im hellen und Nachrichten im dunklen Design">
 
-<img src="docs/screenshots/android.png" width="820" alt="Pairly auf Android: Willkommen, ein Einrichtungsschritt, Startseite und gemeinsame Zwischenablage">
+<img src="docs/screenshots/android.png" width="820" alt="Pairly auf Android: Willkommen, Startseite, Fernbedienung und eine Funktionsseite">
 
 </div>
 
@@ -35,7 +35,7 @@ Nachrichten, Benachrichtigungen, Fotos, Dateien, eine gemeinsame Zwischenablage 
 | 📞 **Anrufe** | Sieh, wer anruft, und nimm Anrufe am PC an oder lehne sie ab. |
 | 👥 **Mehrere Handys** | Verbinde mehrere Android-Handys mit einem PC und wechsle zwischen ihnen. |
 
-Kein Konto, keine Cloud, keine Werbung, kein Tracking. Die Geräteverbindung ist verschlüsselt und an deinen PC gebunden. Optionale Mediensuchen nutzen externe Dienste. Details stehen in den [Datenschutzhinweisen](PRIVACY.md). Einige neue Bedienelemente sind noch auf Englisch.
+Kein Konto, keine Cloud, keine Werbung, kein Tracking. Die Geräteverbindung ist verschlüsselt und an deinen PC gebunden. Optionale Mediensuchen nutzen externe Dienste. Details stehen in den [Datenschutzhinweisen](PRIVACY.md). Nur der Player für Aufnahmen vom PC ist noch auf Englisch.
 
 ### Vorschau für Baton-Nutzer
 
@@ -66,15 +66,15 @@ Ohne Power-Modus funktioniert alles andere trotzdem: Die Zwischenablage synchron
 </details>
 
 <details>
-<summary><b>Zwei Looks</b></summary>
+<summary><b>Aussehen</b></summary>
 
-Beide Apps gibt es in zwei Stilen, umschaltbar unter **Einstellungen → Darstellung → Stil**: **Glass** (klare Flächen, scharfe Schrift) und **Clay** (weiche Formen, freundlich), jeweils mit acht Akzentfarben. Beide folgen dem hellen oder dunklen Modus des Systems.
+Beide Apps sehen aus wie ein Teil des Systems, auf dem sie laufen: am PC mit den Bedienelementen und der Schrift von Windows 11, am Handy mit Material 3. Sie folgen dem hellen oder dunklen Modus und der Akzentfarbe des Systems. Unter **Einstellungen → Darstellung** gibt es acht weitere Farben.
 </details>
 
 ## Hilfe
 
 - **Das Handy findet den PC nicht.** Prüfe, ob beide im selben WLAN sind (kein Gastnetz), und erlaube Pairly in der Windows-Firewall für **private** Netzwerke, wenn Windows fragt.
-- **Die Verbindung bricht im Hintergrund ab.** Erlaube Pairly, ohne Akku-Einschränkungen zu laufen. Unter **Funktionen → Hintergrund** gibt es dafür einen Button.
+- **Die Verbindung bricht im Hintergrund ab.** Erlaube Pairly, ohne Akku-Einschränkungen zu laufen. Unter **Einstellungen → Handyfunktionen → Verbunden bleiben** gibt es dafür einen Button.
 - Weitere Antworten findest du unter **Hilfe** in beiden Apps. Einen Fehler gefunden? [Erstelle ein Issue](https://github.com/TheTobiTiger02/Pairly/issues).
 
 Informationen für Entwickler (Build, Aufbau, Releases) stehen in der [englischen README](README.md#for-developers).

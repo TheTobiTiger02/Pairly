@@ -236,9 +236,14 @@ public partial class MainWindow
             return L.T("this_file_could_not_be_downloaded_try_again");
         }
 
+        using var stop = new CancellationTokenSource();
+        var shown = AddTransfer(new TransferViewModel(item.Name, toPhone: false) { Cancel = stop.Cancel });
+        shown.Retry = () => _ = DownloadStorageFileAsync(deviceId, item, destination);
         var lastPercent = -1;
         var progress = new Progress<double>(fraction =>
         {
+            if (!shown.IsRunning) return;
+            shown.Fraction = fraction;
             var percent = (int)(fraction * 100);
             if (percent != lastPercent)
             {
@@ -246,7 +251,22 @@ public partial class MainWindow
                 StorageStatusText.Text = L.F("downloading_item_percent", item.Name, percent);
             }
         });
-        var outcome = await Task.Run(() => transfers.PullAsync(deviceId, item.Payload.Path, destination, progress));
-        return outcome.Succeeded ? null : outcome.Message;
+        try
+        {
+            var outcome = await Task.Run(() => transfers.PullAsync(deviceId, item.Payload.Path, destination, progress, stop.Token));
+            shown.SavedPath = destination;
+            shown.Finish(outcome.Succeeded ? TransferState.Done : stop.IsCancellationRequested ? TransferState.Cancelled : TransferState.Failed, outcome.Message);
+            return outcome.Succeeded ? null : outcome.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            shown.Finish(TransferState.Cancelled);
+            return L.T("transfer_cancelled");
+        }
+        finally
+        {
+            shown.Cancel = null;
+            UpdateTransfers();
+        }
     }
 }
