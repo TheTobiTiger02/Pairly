@@ -23,7 +23,9 @@ object PcScreens {
     data class Screen(val key: String, val width: Int, val height: Int, val id: String, val picture: Bitmap?)
     data class Page(val locked: Boolean? = null, val screens: List<Screen> = emptyList(), val selected: String = DESKTOP_KEY,
         /** A few of the programs open there. */
-        val windows: List<String> = emptyList()) {
+        val windows: List<String> = emptyList(),
+        /** The PC can show all of them in one picture. */
+        val all: Boolean = false) {
         val shown: Screen? get() = screens.firstOrNull { it.key == selected } ?: screens.firstOrNull()
     }
 
@@ -52,7 +54,7 @@ object PcScreens {
         val pictures = reply.screens.orEmpty().associate { it.id to it.image?.let(::decode) }
         pageFlow.update { page ->
             val known = page.screens.associate { it.id to it.picture }
-            page.copy(locked = reply.locked, windows = reply.windows, screens = reply.screens.orEmpty().map { wire ->
+            page.copy(locked = reply.locked, windows = reply.windows, all = reply.all, screens = reply.screens.orEmpty().map { wire ->
                 // A picture that can't be taken right now leaves the last one of that monitor.
                 val picture = pictures[wire.id] ?: known[wire.id] ?: page.screens.firstOrNull { it.key == wire.key }?.picture
                 Screen(wire.key, wire.width, wire.height, wire.id, picture)

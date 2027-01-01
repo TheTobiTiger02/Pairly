@@ -755,6 +755,15 @@
     <string name="viewer_fit">Einpassen</string>
     <string name="viewer_keyboard">Tastatur</string>
     <string name="viewer_rotate">Drehen</string>
+    <string name="viewer_keys">Tasten</string>
+    <string name="viewer_screen">Bildschirm %1$d</string>
+    <string name="viewer_all_screens">Alle Bildschirme</string>
+    <string name="keys_start">Startmenü</string>
+    <string name="keys_switch">Voriges Fenster</string>
+    <string name="keys_windows">Alle offenen Fenster</string>
+    <string name="keys_desktop">Desktop anzeigen</string>
+    <string name="keys_close">Fenster schließen</string>
+    <string name="keys_tasks">Task-Manager</string>
     <string name="viewer_close">Schließen</string>
     <string name="viewer_controls">Steuerung</string>
     <string name="viewer_trackpad_hint">Wischen bewegt, Tippen klickt, zwei Finger scrollen oder zoomen</string>

@@ -19,6 +19,7 @@ public class RemotePcTests
     [Theory]
     [InlineData("desktop", 0)]
     [InlineData("desktop:1", 1)]
+    [InlineData("desktop:all", -1)]
     [InlineData("desktop:0", null)]
     [InlineData("desktop:-1", null)]
     [InlineData("desktop: 1", null)]
@@ -26,6 +27,10 @@ public class RemotePcTests
     [InlineData("desktop:", null)]
     [InlineData("list", null)]
     public void OnlyRealScreenKeysCount(string key, int? index) => Assert.Equal(index, RemoteViews.ScreenIndex(key));
+
+    [Fact]
+    public void AllScreensSpanFromTheFirstToTheLastPixel() =>
+        Assert.Equal((-1920, -200, 1920 + 2560, 1640), Pairly.Continuity.MediaEngine.DesktopCapture.Around([(0, 0, 2560, 1440), (-1920, -200, 1920, 1080)]));
 
     [Fact]
     public void ScreenKeysComeBackAsTheSameScreen()

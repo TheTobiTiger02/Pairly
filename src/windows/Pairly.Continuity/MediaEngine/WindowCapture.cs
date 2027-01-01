@@ -13,7 +13,7 @@ namespace Pairly.Continuity.MediaEngine;
 /// works even when the window is covered; monitor capture also shows the window's menus, popups
 /// and tooltips, which are separate windows.
 /// </summary>
-public sealed class WindowCapture : IDisposable
+public sealed class WindowCapture : IPictureSource
 {
     private static readonly Guid CaptureItemIid = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
     private static readonly Guid Texture2DIid = typeof(ID3D11Texture2D).GUID;

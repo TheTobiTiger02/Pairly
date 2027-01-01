@@ -29,7 +29,7 @@ internal object RemoteViews {
         val targets: List<Target> = emptyList(), val offer: StreamOffer? = null,
         val profile: String = "", val error: String? = null,
         val icons: Map<String, String>? = null,
-        val locked: Boolean? = null, val screens: List<PcScreens.Wire>? = null, val windows: List<String> = emptyList())
+        val locked: Boolean? = null, val screens: List<PcScreens.Wire>? = null, val windows: List<String> = emptyList(), val all: Boolean = false)
     /** A small picture of one window; they follow the list one by one. */
     @Serializable data class Preview(val requestId: String, val key: String, val image: String)
 
@@ -45,6 +45,8 @@ internal object RemoteViews {
     )
 
     const val DESKTOP = "desktop"
+    /** Every monitor in one picture. */
+    const val ALL_SCREENS = "desktop:all"
     private const val TIMEOUT_MS = 12_000L
     private val main = Handler(Looper.getMainLooper())
     private val pageFlow = MutableStateFlow(Page())
@@ -114,9 +116,11 @@ internal object RemoteViews {
                 reply.locked == true -> pageFlow.update { it.copy(loading = false, opening = null, error = activity.tr(R.string.views_locked)) }
                 reply.error != null -> pageFlow.update { it.copy(loading = false, opening = null, error = reply.error) }
                 offer != null -> {
+                    val key = pageFlow.value.opening
                     pageFlow.update { it.copy(opening = null) }
                     activity.startActivity(StreamViewerActivity.intent(activity, offer.sessionId, Link.hostId, null,
-                        width = offer.width, height = offer.height).putExtra("viewProfile", reply.profile).putExtra("viewTitle", offer.title))
+                        width = offer.width, height = offer.height).putExtra("viewProfile", reply.profile).putExtra("viewTitle", offer.title)
+                        .putExtra("viewKey", key))
                     if (activity is PcWindowsActivity) activity.finish()
                 }
                 else -> pageFlow.update { it.copy(loading = false, desktop = reply.desktop, targets = reply.targets, icons = icons) }
