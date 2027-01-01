@@ -315,6 +315,24 @@ public sealed class RemoteTests : IAsyncLifetime
     }
 
     [Fact]
+    public void SetupDoesNotAskForTheFileTheInstallerLeavesOut()
+    {
+        var folder = Directory.CreateTempSubdirectory("pairly-remote-test");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "PairlyRemote.deps.json"), """
+                {"targets":{"net9.0/win-x64":{"runtimepack":{"runtime":{"System.Text.Json.dll":{}},"native":{"createdump.exe":{},"coreclr.dll":{}}}}}}
+                """);
+            var files = Installer.Needed(folder.FullName);
+            Assert.DoesNotContain("createdump.exe", files);
+            Assert.Contains("coreclr.dll", files);
+            Assert.Contains("System.Text.Json.dll", files);
+            Assert.Contains("PairlyRemote.exe", files);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task APhoneDoesNotReachAnotherUsersDesktop()
     {
         await PairAsync();
