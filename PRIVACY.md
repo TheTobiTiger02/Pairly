@@ -31,7 +31,7 @@ Windows keeps a protected handoff history of up to 40 entries from the last 30 d
 - The Windows app is updated by the Microsoft Store.
 
 - If you set up UpSnap, the Android app signs in to the server address you enter to turn your PC on and to see whether it is on. The login is stored encrypted on the phone and removed with **Remove** or **Forget PC**.
-- If you install Pairly Remote, your PC stores your Windows password encrypted so that your phone can unlock it. What opens it is encrypted for a key that never leaves the phone and works only with your fingerprint. Android checks the fingerprint; Pairly never receives it. Removing the phone in Pairly Remote, or uninstalling it, deletes this data from the PC. **Forget PC** deletes the key on the phone.
+- If you install Pairly Remote, your PC stores your Windows password encrypted so that your phone can unlock it. What opens it is encrypted for a key that never leaves the phone and works only with your fingerprint. Android checks the fingerprint; Pairly never receives it. Removing the phone in Pairly Remote, or uninstalling it, deletes this data from the PC. After a fingerprint in the desktop view, the phone also sees Windows' lock screen and questions for administrator rights and can answer them, until you close the picture. These pictures go directly from your PC to your phone and are not stored. **Forget PC** deletes the key on the phone.
 
 ## Deleting your data
 

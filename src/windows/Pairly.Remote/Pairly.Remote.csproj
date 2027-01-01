@@ -20,7 +20,7 @@
     <Description>Lets your paired phone unlock this PC.</Description>
     <Company>Pairly</Company>
     <!-- Its own version, whatever Pairly's is: raising it makes Pairly offer the update, which needs the user's permission. -->
-    <FileVersion>1.1.0</FileVersion>
+    <FileVersion>1.2.0</FileVersion>
     <ApplicationIcon>..\Pairly.Windows\Assets\Pairly.ico</ApplicationIcon>
     <UnlockDll>$(MSBuildThisFileDirectory)$(BaseIntermediateOutputPath)unlock\PairlyUnlock.dll</UnlockDll>
   </PropertyGroup>
@@ -30,6 +30,8 @@
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <Resource Include="..\Pairly.Windows\Assets\Pairly.ico" Link="Pairly.ico" />
     <InternalsVisibleTo Include="Pairly.Remote.Tests" />
+    <!-- Clicking and typing for the phone works as it does in Pairly. Only these files: the service should stay small. -->
+    <Compile Include="..\Pairly.Continuity\MediaEngine\ControlMessages.cs;..\Pairly.Continuity\MediaEngine\TouchInjector.cs;..\Pairly.Continuity\MediaEngine\DesktopWindows.cs;..\Pairly.Continuity\MediaEngine\KeyCombo.cs;..\Pairly.Continuity\MediaEngine\FrameMap.cs" LinkBase="Shared" />
     <Using Remove="System.Windows.Forms;System.Drawing" />
     <Using Include="System.IO;Microsoft.AspNetCore.Builder;Microsoft.AspNetCore.Hosting;Microsoft.AspNetCore.Http;Microsoft.Extensions.DependencyInjection;Microsoft.Extensions.Hosting;Microsoft.Extensions.Logging" />
   </ItemGroup>

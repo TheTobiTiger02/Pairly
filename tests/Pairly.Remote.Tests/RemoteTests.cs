@@ -29,9 +29,29 @@ public sealed class RemoteTests : IAsyncLifetime
         public readonly List<bool> TurnedOff = [];
         public int CheckPassword(string user, ReadOnlySpan<byte> password) => Encoding.Unicode.GetString(password) == Password ? 0 : 1326;
         public void TurnOff(bool restart) => TurnedOff.Add(restart);
+        public readonly List<string> Started = [];
+        public void StartPairly(string sid) => Started.Add(sid);
         public Task<string> SignInAsync(string sid, byte[] password, CancellationToken token) { Entered.Add(sid + " " + Encoding.Unicode.GetString(password)); return Task.FromResult(Answer); }
     }
 
+    private sealed class PretendHands : IHandsFactory, IHands
+    {
+        private readonly System.IO.Pipelines.Pipe _tell = new(), _hear = new();
+        public bool SecureKeys = true;
+        public int Pressed;
+        public bool Gone;
+        public Stream Tell => _tell.Writer.AsStream();
+        public Stream Hear => _hear.Reader.AsStream();
+        public Stream Told => _tell.Reader.AsStream();
+        public Stream Say => _hear.Writer.AsStream();
+        public bool InPlace { get; set; } = true;
+        public string SignedIn = "S-1-5-21-1";
+        public IHands? Start(string sid) => sid == SignedIn ? this : null;
+        public bool PressSecureKeys() { Pressed++; return SecureKeys; }
+        public void Dispose() => Gone = true;
+    }
+
+    private readonly PretendHands _hands = new();
     private readonly string _folder = Directory.CreateTempSubdirectory("pairly-remote").FullName;
     private readonly Clock _clock = new();
     private readonly PretendWindows _windows = new();
@@ -48,7 +68,7 @@ public sealed class RemoteTests : IAsyncLifetime
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         Program.AddServices(builder.Services, new Vault(PhonesFile));
         builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_clock));
-        builder.Services.AddSingleton<IWindows>(_windows).AddSingleton<ISignInScreen>(_windows);
+        builder.Services.AddSingleton<IWindows>(_windows).AddSingleton<ISignInScreen>(_windows).AddSingleton<IHandsFactory>(_hands);
         _app = builder.Build();
         Api.Map(_app);
         await _app.StartAsync();
@@ -240,4 +260,90 @@ public sealed class RemoteTests : IAsyncLifetime
     [Fact]
     public void TheCodeSaysWhatThePhoneNeeds() =>
         Assert.Equal("pairly://remote?v=1&name=Tom%27s%20PC&ip=192.168.1.4,100.64.0.2&port=7820&fp=ab&code=cd", SetupService.Link("Tom's PC", ["192.168.1.4", "100.64.0.2"], "ab", "cd"));
+
+    private async Task<System.Net.WebSockets.ClientWebSocket> ControlAsync(byte[] key)
+    {
+        var socket = new System.Net.WebSockets.ClientWebSocket();
+        socket.Options.SetRequestHeader("Authorization", _http.DefaultRequestHeaders.Authorization!.ToString());
+        await socket.ConnectAsync(new Uri(_http.BaseAddress!.ToString().Replace("http", "ws") + "v1/control"), default);
+        await socket.SendAsync(Encoding.ASCII.GetBytes(Convert.ToBase64String(key)), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+        return socket;
+    }
+
+    private static async Task<string?> HearAsync(System.Net.WebSockets.WebSocket socket) =>
+        await Control.ReceiveAsync(socket, 1 << 20, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token) is { } said ? (said.Text ? "" : "picture ") + Encoding.UTF8.GetString(said.Content) : null;
+
+    [Fact]
+    public async Task AFingerprintGivesThePhoneControlAndItsKeyWorksOnce()
+    {
+        await PairAsync();
+        var key = await KeyAsync();
+        using (var socket = await ControlAsync(key))
+        {
+            Assert.Contains("ready", await HearAsync(socket));
+            await socket.SendAsync(new byte[] { 7, 0, 0 }, System.Net.WebSockets.WebSocketMessageType.Binary, true, default);
+            var told = await Packets.ReadAsync(_hands.Told, default);
+            Assert.Equal(Packets.Input, told!.Value.Kind);
+            Assert.Equal([7, 0, 0], told.Value.Content);
+            await Packets.WriteAsync(_hands.Say, Packets.Picture, "jpeg"u8.ToArray(), default);
+            Assert.Equal("picture jpeg", await HearAsync(socket));
+            // Ctrl+Alt+Del is the service's own job.
+            _hands.SecureKeys = false;
+            await socket.SendAsync("""{"type":"secure"}"""u8.ToArray(), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+            Assert.Contains("refused", await HearAsync(socket));
+            Assert.Equal(1, _hands.Pressed);
+            Assert.False(_hands.Gone);
+        }
+
+        for (var i = 0; i < 100 && !_hands.Gone; i++) await Task.Delay(50);
+        Assert.True(_hands.Gone);
+        using var again = await ControlAsync(key);
+        Assert.Null(await HearAsync(again));
+    }
+
+    [Fact]
+    public async Task GuessingTheKeyForControlIsShutOutToo()
+    {
+        await PairAsync();
+        for (var i = 0; i < Guard.Tries; i++)
+        {
+            using var socket = await ControlAsync(new byte[32]);
+            Assert.Null(await HearAsync(socket));
+        }
+
+        await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(async () => (await ControlAsync(new byte[32])).Dispose());
+    }
+
+    [Fact]
+    public async Task APhoneDoesNotReachAnotherUsersDesktop()
+    {
+        await PairAsync();
+        _hands.SignedIn = "S-1-5-21-2";
+        using var socket = await ControlAsync(await KeyAsync());
+        Assert.Contains("user", await HearAsync(socket));
+        Assert.Null(await HearAsync(socket));
+    }
+
+    [Fact]
+    public async Task RemovingThePhoneEndsItsControl()
+    {
+        var id = await PairAsync();
+        using var socket = await ControlAsync(await KeyAsync());
+        Assert.Contains("ready", await HearAsync(socket));
+        Vault.Remove(id);
+        Assert.Null(await HearAsync(socket));
+        for (var i = 0; i < 100 && !_hands.Gone; i++) await Task.Delay(50);
+        Assert.True(_hands.Gone);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task PairlyStartsRightAfterASignInButNotAfterALock(bool locked, int starts)
+    {
+        await PairAsync();
+        _windows.State = locked ? PcState.Locked : PcState.SignIn;
+        Assert.Equal(Outcome.Done, await UnlockAsync(await KeyAsync()));
+        Assert.Equal(starts, _windows.Started.Count);
+    }
 }

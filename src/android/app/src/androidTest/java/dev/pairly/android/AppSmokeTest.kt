@@ -214,7 +214,11 @@ class AppSmokeTest {
         // Wait for Pairly to be in front again before asking Compose about it. Settings can ignore
         // Back while it is still opening or sits one page deeper, so press again if nothing happens.
         val pairly = By.pkg(context.packageName).depth(0)
-        check((1..3).any { device.pressBack(); device.wait(Until.hasObject(pairly), 15_000) }) { "Pairly did not come back from Settings." }
+        if ((1..3).none { device.pressBack(); device.wait(Until.hasObject(pairly), 15_000) }) {
+            device.takeScreenshot(File(context.filesDir, "screenshots/%02d-back-failed.png".format(++shot)))
+            runCatching { device.dumpWindowHierarchy(File(context.filesDir, "screenshots/back-window.xml")) }
+            error("Pairly did not come back from Settings (showing ${device.currentPackageName}).")
+        }
         waitFor(R.string.feature_why_title)
         back()
         back()

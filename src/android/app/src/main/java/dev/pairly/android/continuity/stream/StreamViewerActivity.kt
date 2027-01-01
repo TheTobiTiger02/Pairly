@@ -1,5 +1,8 @@
 package dev.pairly.android.continuity.stream
 
+import dev.pairly.android.continuity.remote.PcUnlock
+import dev.pairly.android.continuity.remote.DirectControl
+import dev.pairly.android.continuity.link.PcHelper
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -114,6 +117,10 @@ class StreamViewerActivity : Activity() {
     private var closingByUser = false
     private val scope = MainScope()
     private lateinit var waiting: View
+    private lateinit var secure: ImageView
+    private lateinit var reachBar: View
+    private lateinit var reachText: TextView
+    private lateinit var reachButton: TextView
 
     /** From losing the channel until the PC's picture is back. */
     @Volatile private var reconnecting = false
@@ -199,6 +206,9 @@ class StreamViewerActivity : Activity() {
         val previous = sessionId
         readIntent(intent)
         if (previous != sessionId) {
+            reach = ""
+            if (profile != "desktop") direct.close()
+            refreshReach()
             refreshShortcuts()
             refreshButtons()
             (toolbar.getChildAt(0) as TextView).text = intent.getStringExtra("viewTitle") ?: activityInfo?.title.orEmpty()
@@ -244,6 +254,7 @@ class StreamViewerActivity : Activity() {
     override fun onDestroy() {
         if (current?.get() === this) current = null
         closing = true
+        direct.close()
         scope.cancel()
         main.removeCallbacks(giveUp)
         main.removeCallbacks(leave)
@@ -279,6 +290,12 @@ class StreamViewerActivity : Activity() {
         root.addView(stage, FrameLayout.LayoutParams(MATCH, MATCH))
         surface = SurfaceView(this)
         stage.addView(surface, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
+        secure = ImageView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+        }
+        stage.addView(secure, FrameLayout.LayoutParams(MATCH, MATCH, Gravity.CENTER))
         stage.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ -> fitSurface(r - l, b - t) }
         surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
@@ -331,6 +348,25 @@ class StreamViewerActivity : Activity() {
             addView(ProgressBar(context), LinearLayout.LayoutParams(dp(32), dp(32)))
         }
         root.addView(placeholder, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        reachText = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxWidth = dp(420)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        reachButton = pill("") { if (reach == "locked") PcUnlock.start(this) else direct.start() }
+        reachBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(8), dp(6))
+            background = rounded(Color.argb(235, 28, 28, 34), 12f)
+            isClickable = true
+            visibility = View.GONE
+            addView(reachText, LinearLayout.LayoutParams(0, WRAP, 1f).apply { width = WRAP; weight = 0f })
+            addView(reachButton)
+        }
+        root.addView(reachBar, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(dp(16), 0, dp(16), dp(24)) })
 
         waiting = FrameLayout(this).apply {
             setBackgroundColor(Color.argb(140, 0, 0, 0))
@@ -523,11 +559,15 @@ class StreamViewerActivity : Activity() {
         if (params.width != targetWidth || params.height != targetHeight) {
             params.width = targetWidth
             params.height = targetHeight
-            surface.post { surface.layoutParams = params }
+            surface.post {
+                surface.layoutParams = params
+                secure.layoutParams = FrameLayout.LayoutParams(targetWidth, targetHeight, Gravity.CENTER)
+            }
         }
     }
 
     private fun applyOrientation() {
+        direct.view(screen, frameWidth, frameHeight)
         requestedOrientation = if (frameWidth >= frameHeight) {
             ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         } else {
@@ -558,6 +598,10 @@ class StreamViewerActivity : Activity() {
                     releaseDecoder()
                     applyOrientation()
                 }
+            }
+            "reach" -> {
+                reach = meta["reach"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                refreshReach()
             }
             "end" -> endedByPc(if (meta["code"]?.jsonPrimitive?.contentOrNull == "local") R.string.viewer_local else R.string.viewer_ended)
         }
@@ -655,6 +699,29 @@ class StreamViewerActivity : Activity() {
 
     private fun control(bytes: ByteArray) = MediaChannel.send(StreamProtocol.CHANNEL_CONTROL, bytes)
 
+    /** What was typed or tapped. */
+    private fun input(bytes: ByteArray) { if (!direct.input(bytes)) control(bytes) }
+
+    /** What keeps the phone's taps out at the moment, as Pairly on the PC says: "admin", "prompt", "locked" or nothing. */
+    private var reach = ""
+    private val direct = DirectControl(this, scope, ::refreshReach) { picture ->
+        secure.setImageBitmap(picture)
+        secure.visibility = if (picture == null) View.GONE else View.VISIBLE
+        if (picture != null) placeholder.visibility = View.GONE
+    }
+
+    private fun refreshReach() {
+        val setUp = PcHelper.isSetUp(this)
+        reachBar.visibility = if (reach.isEmpty() || direct.ready) View.GONE else View.VISIBLE
+        reachText.text = tr(when (reach) {
+            "prompt" -> if (setUp) R.string.reach_prompt else R.string.reach_prompt_setup
+            "locked" -> R.string.reach_locked
+            else -> if (setUp) R.string.reach_admin else R.string.reach_admin_setup
+        })
+        reachButton.text = tr(when (reach) { "prompt" -> R.string.reach_show; "locked" -> R.string.reach_unlock; else -> R.string.reach_control })
+        reachButton.visibility = if (setUp) View.VISIBLE else View.GONE
+    }
+
     private var imeHeight = 0
     private var lastTouchY = 0f
 
@@ -682,7 +749,7 @@ class StreamViewerActivity : Activity() {
     private fun onDirectTouch(event: MotionEvent) {
         fun send(action: Int, index: Int) {
             val (x, y) = toFrame(event.getX(index), event.getY(index))
-            control(ControlMessageCodec.touch(action, event.getPointerId(index).toLong(), x, y, frameWidth, frameHeight))
+            input(ControlMessageCodec.touch(action, event.getPointerId(index).toLong(), x, y, frameWidth, frameHeight))
         }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> send(ControlMessageCodec.TOUCH_DOWN, event.actionIndex)
@@ -719,7 +786,7 @@ class StreamViewerActivity : Activity() {
                 padFingers = 1
                 if (padDownAt - padLastTapAt < DOUBLE_TAP_MS) {
                     padDragging = true
-                    control(ControlMessageCodec.mouseButton(ControlMessageCodec.BUTTON_LEFT, ControlMessageCodec.KEY_DOWN))
+                    input(ControlMessageCodec.mouseButton(ControlMessageCodec.BUTTON_LEFT, ControlMessageCodec.KEY_DOWN))
                 }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -739,7 +806,7 @@ class StreamViewerActivity : Activity() {
                     val y = averageY(event)
                     val notches = ((y - padScrollY) / dp(28)).toInt()
                     if (notches != 0) {
-                        control(ControlMessageCodec.scroll(0, 0, 0, 0, 0, notches))
+                        input(ControlMessageCodec.scroll(0, 0, 0, 0, 0, notches))
                         padScrollY = y
                         padMoved = true
                     }
@@ -751,7 +818,7 @@ class StreamViewerActivity : Activity() {
                 padMoved = true
                 // A little acceleration, like a real trackpad: fast flicks go further.
                 val speed = 1f + min(1.5f, hypot(dx, dy) / dp(40))
-                control(ControlMessageCodec.mouseMove((dx * scale * speed).roundToInt(), (dy * scale * speed).roundToInt()))
+                input(ControlMessageCodec.mouseMove((dx * scale * speed).roundToInt(), (dy * scale * speed).roundToInt()))
                 padLastX = event.rawX
                 padLastY = event.rawY
             }
@@ -760,7 +827,7 @@ class StreamViewerActivity : Activity() {
                 when {
                     padDragging -> {
                         padDragging = false
-                        control(ControlMessageCodec.mouseButton(ControlMessageCodec.BUTTON_LEFT, ControlMessageCodec.KEY_UP))
+                        input(ControlMessageCodec.mouseButton(ControlMessageCodec.BUTTON_LEFT, ControlMessageCodec.KEY_UP))
                         if (!padMoved) click(ControlMessageCodec.BUTTON_LEFT)
                         padLastTapAt = 0
                     }
@@ -775,8 +842,8 @@ class StreamViewerActivity : Activity() {
     }
 
     private fun click(button: Int) {
-        control(ControlMessageCodec.mouseButton(button, ControlMessageCodec.KEY_DOWN))
-        control(ControlMessageCodec.mouseButton(button, ControlMessageCodec.KEY_UP))
+        input(ControlMessageCodec.mouseButton(button, ControlMessageCodec.KEY_DOWN))
+        input(ControlMessageCodec.mouseButton(button, ControlMessageCodec.KEY_UP))
     }
 
     private fun averageY(event: MotionEvent) = (0 until event.pointerCount).map { event.getY(it) }.average().toFloat()
@@ -819,11 +886,14 @@ class StreamViewerActivity : Activity() {
     private fun showKeys() {
         val keys = listOf(
             R.string.keys_start to "Ctrl+Esc", R.string.keys_switch to "Alt+Tab", R.string.keys_windows to "Win+Tab",
-            R.string.keys_desktop to "Win+D", R.string.keys_close to "Alt+F4", R.string.keys_tasks to "Ctrl+Shift+Esc")
+            R.string.keys_desktop to "Win+D", R.string.keys_close to "Alt+F4", R.string.keys_tasks to "Ctrl+Shift+Esc") +
+            if (PcHelper.isSetUp(this)) listOf(R.string.keys_secure to SECURE_KEYS) else emptyList()
         android.app.AlertDialog.Builder(this).setItems(keys.map { (name, combo) ->
             android.text.SpannableStringBuilder(tr(name)).append("   " + combo, android.text.style.ForegroundColorSpan(Color.GRAY), 0) as CharSequence
         }.toTypedArray()) { _, i ->
-            Link.send(MessageTypes.PC_CONTROL, PcControlPayload(PcControlActions.KEYS, text = keys[i].second))
+            val combo = keys[i].second
+            if (combo == SECURE_KEYS) direct.secureKeys()
+            else if (!direct.keys(combo)) Link.send(MessageTypes.PC_CONTROL, PcControlPayload(PcControlActions.KEYS, text = combo))
         }.show()
     }
 
@@ -891,10 +961,10 @@ class StreamViewerActivity : Activity() {
         val shortcut = meta and (KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_META_ON)
         val unicode = event.unicodeChar
         if (shortcut == 0 && unicode != 0 && keyCode != KeyEvent.KEYCODE_ENTER && keyCode != KeyEvent.KEYCODE_TAB) {
-            control(ControlMessageCodec.text(unicode.toChar().toString()))
+            input(ControlMessageCodec.text(unicode.toChar().toString()))
         } else {
-            control(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, event.repeatCount, meta))
-            control(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, keyCode, 0, meta))
+            input(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, event.repeatCount, meta))
+            input(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, keyCode, 0, meta))
         }
         return true
     }
@@ -962,15 +1032,15 @@ class StreamViewerActivity : Activity() {
     }
 
     private fun sendKey(keyCode: Int) {
-        control(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, 0, metaState()))
-        control(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, keyCode, 0, metaState()))
+        input(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, 0, metaState()))
+        input(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, keyCode, 0, metaState()))
         releaseModifiers()
     }
 
     /** Typed text; with Ctrl/Alt/Win held it becomes shortcuts (Ctrl+C...) instead of characters. */
     private fun sendTyped(text: String) {
         if (modifiers.isEmpty() || modifiers == setOf(KeyEvent.META_SHIFT_ON)) {
-            control(ControlMessageCodec.text(text))
+            input(ControlMessageCodec.text(text))
             releaseModifiers()
             return
         }
@@ -978,8 +1048,8 @@ class StreamViewerActivity : Activity() {
         val codes = events?.filter { it.action == KeyEvent.ACTION_DOWN && !KeyEvent.isModifierKey(it.keyCode) }?.map { it.keyCode }.orEmpty()
         val meta = metaState()
         codes.forEach {
-            control(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, it, 0, meta))
-            control(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, it, 0, meta))
+            input(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, it, 0, meta))
+            input(ControlMessageCodec.key(ControlMessageCodec.KEY_UP, it, 0, meta))
         }
         releaseModifiers()
     }
@@ -1077,6 +1147,7 @@ class StreamViewerActivity : Activity() {
         private const val STREAM_FPS = 60f
         private const val PC_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_META_ON
         /** As long as the PC keeps the picture (WindowStreamService.ResumeWithin). */
+        private const val SECURE_KEYS = "Ctrl+Alt+Del"
         private const val RESUME_MS = 60_000L
         private const val ANSWER_MS = 8_000L
         private const val TAP_MS = 220L

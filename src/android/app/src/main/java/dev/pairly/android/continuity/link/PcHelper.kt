@@ -77,6 +77,15 @@ object PcHelper {
         ask(setup(context), "POST", "/v1/power", JSONObject().put("action", if (restart) "restart" else "off"))
     }
 
+    /** Opens the way for clicks and keys, at the address that answered [look]. [key] is sent before anything else. */
+    fun control(context: Context, key: ByteArray, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val setup = setup(context)
+        val address = lastAddress ?: throw Failure(Problem.Unreachable)
+        val http = PinnedTls.newClient(setup.fingerprint).newBuilder().connectTimeout(4, TimeUnit.SECONDS).pingInterval(10, TimeUnit.SECONDS).build()
+        val request = Request.Builder().url("https://$address:${setup.port}/v1/control").header("Authorization", "Pairly ${setup.id}:${setup.token}").build()
+        return http.newWebSocket(request, listener).also { it.send(Base64.encodeToString(key, Base64.NO_WRAP)) }
+    }
+
     /** Ready for a fingerprint. Throws KeyPermanentlyInvalidatedException once the phone's fingerprints have changed. */
     fun cipher(context: Context): Cipher {
         val alias = prefs(context).getString("alias", null)

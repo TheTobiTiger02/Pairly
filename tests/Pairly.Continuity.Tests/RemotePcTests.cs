@@ -30,7 +30,7 @@ public class RemotePcTests
 
     [Fact]
     public void AllScreensSpanFromTheFirstToTheLastPixel() =>
-        Assert.Equal((-1920, -200, 1920 + 2560, 1640), Pairly.Continuity.MediaEngine.DesktopCapture.Around([(0, 0, 2560, 1440), (-1920, -200, 1920, 1080)]));
+        Assert.Equal((-1920, -200, 1920 + 2560, 1640), Pairly.Continuity.MediaEngine.FrameMap.Around([(0, 0, 2560, 1440), (-1920, -200, 1920, 1080)]));
 
     [Fact]
     public void ScreenKeysComeBackAsTheSameScreen()

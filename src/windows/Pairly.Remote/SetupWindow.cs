@@ -53,7 +53,7 @@ internal sealed class SetupWindow : Window
     {
         var phones = (await AskAsync(new("list"), stop)).Phones ?? [];
         if (phones.Length == 0) { await ShowPasswordAsync(stop); return; }
-        Page(Tr("Phones that can unlock this PC", "Handys, die diesen PC entsperren"), Tr("With their owner's fingerprint, at home and over Tailscale.", "Mit dem Fingerabdruck ihres Besitzers, zu Hause und über Tailscale."));
+        Page(Tr("Phones that can unlock this PC", "Handys, die diesen PC entsperren"), Tr("With their owner's fingerprint, at home and over Tailscale. They can also answer Windows' questions for administrator rights.", "Mit dem Fingerabdruck ihres Besitzers, zu Hause und über Tailscale. Sie können auch Fragen von Windows nach Administratorrechten beantworten."));
         foreach (var phone in phones)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
@@ -84,7 +84,7 @@ internal sealed class SetupWindow : Window
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
         AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Assertive);
         _page.Children.Add(problem);
-        _page.Children.Add(Quiet(Tr("It is stored encrypted on this PC. Only the key in your phone opens it, and only with your fingerprint.", "Es liegt verschlüsselt auf diesem PC. Nur der Schlüssel in deinem Handy öffnet es, und nur mit deinem Fingerabdruck.")));
+        _page.Children.Add(Quiet(Tr("It is stored encrypted on this PC. Only the key in your phone opens it, and only with your fingerprint. With it, the phone can also use programs with administrator rights.", "Es liegt verschlüsselt auf diesem PC. Nur der Schlüssel in deinem Handy öffnet es, und nur mit deinem Fingerabdruck. Damit kann das Handy auch Programme mit Administratorrechten bedienen.")));
         var next = Button(Tr("Continue", "Weiter"), async token =>
         {
             if (box.SecurePassword.Length == 0) { box.Focus(); return; }
