@@ -47,7 +47,9 @@ internal static class Program
         using var certificate = Store.Certificate();
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
         builder.Host.UseWindowsService(options => options.ServiceName = "Pairly Remote");
-        builder.Logging.AddFilter("Pairly.Remote", LogLevel.Information).AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>("PairlyRemote", LogLevel.Information);
+        // Who unlocked and what went wrong belongs in the event log, not every request.
+        builder.Logging.ClearProviders().AddEventLog(log => log.SourceName = "Pairly Remote").AddFilter("Microsoft", LogLevel.Warning)
+            .AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>(null, LogLevel.Information).AddFilter<Microsoft.Extensions.Logging.EventLog.EventLogLoggerProvider>("Microsoft", LogLevel.Warning);
         builder.WebHost.UseKestrelHttpsConfiguration();
         builder.WebHost.ConfigureKestrel(server =>
         {

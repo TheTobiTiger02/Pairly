@@ -46,6 +46,9 @@ internal static class Store
         {
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var request = new CertificateRequest("CN=Pairly Remote", key, HashAlgorithmName.SHA256);
+            var names = new SubjectAlternativeNameBuilder();
+            names.AddDnsName("pairly-remote");
+            request.CertificateExtensions.Add(names.Build());
             using var made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddYears(30));
             File.WriteAllBytes(path + ".tmp", made.Export(X509ContentType.Pfx));
             File.Move(path + ".tmp", path);
