@@ -17,7 +17,7 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
     private const int MaxPreviews = 16;
     private readonly ConcurrentDictionary<string, Menu> _menus = new();
 
-    internal const string DesktopKey = "desktop";
+    internal const string DesktopKey = "desktop", AllScreensKey = "desktop:all";
 
     /// <summary>The main screen is "desktop", as older phones call it; the others are "desktop:1", "desktop:2"…</summary>
     internal static string ScreenKey(int index) => index == 0 ? DesktopKey : $"{DesktopKey}:{index}";
@@ -25,6 +25,7 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
     /// <summary>Which screen a key means; null for anything that isn't one.</summary>
     internal static int? ScreenIndex(string key) =>
         key == DesktopKey ? 0
+        : key == AllScreensKey ? Streaming.WindowStreamService.AllMonitors
         : key.StartsWith(DesktopKey + ":", StringComparison.Ordinal) && int.TryParse(key.AsSpan(DesktopKey.Length + 1), System.Globalization.NumberStyles.None, null, out var index) && index is > 0 and < 16 ? index
         : null;
 
@@ -89,7 +90,7 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
                 var screens = locked || !host.Allows(id, Access.Desktop) ? [] : await Task.Run(() => Screens(request.Selected, request.Have));
                 // A taste of what is open, for the row that leads to the whole list.
                 var open = locked || !host.Allows(id, Access.Stream) ? [] : DesktopWindows.OpenWindows().Select(item => AppPart(item.Title)).Where(name => name.Length > 0).Distinct().Take(4).ToArray();
-                await host.SendAsync(id, "pc.views", new { requestId, locked, screens, windows = open });
+                await host.SendAsync(id, "pc.views", new { requestId, locked, screens, windows = open, all = screens.Length > 1 });
                 return;
             }
 

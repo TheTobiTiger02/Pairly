@@ -26,6 +26,7 @@ In **Continue → Settings** on Windows, grant only the features you want for ea
 - Android playback capture requires Android 10 or later and recording consent. Some apps block capture. A fresh Android approval can be required when switching from screen to audio. The standalone service creates an audio recorder without a video display or encoder.
 - Set **Play on both devices** in Android Remote before starting standalone PC audio or phone mirroring. The Windows sidebar volume adjusts incoming phone audio. Stop sharing before switching sound devices.
 - In the Android viewer, **⋯ → Streaming quality** selects Auto, Quality, Performance or Data Saver. Auto steps down on dropped frames or excess queue delay. Quality fixes the highest rate. Performance caps video at 6 Mbps and Data Saver at 3 Mbps. Windows phone-screen settings also have Data Saver, targeting 720p at 30 fps with a 2 Mbps video ceiling.
+- On the desktop, **Keys** sends what a phone's keyboard can't press in one go (Start menu, Alt+Tab, all open windows, show desktop, close window, Task Manager). With more than one monitor, **Screen 1** switches between them or shows **All screens** in one picture, placed as in Windows' display settings.
 - **⋯ → Customize shortcuts** saves up to 12 label and key pairs per PC and app. Use **Video preset** as a starting point. Supported keys are letters, digits, SPACE, ENTER, LEFT and RIGHT.
 
 ## When away

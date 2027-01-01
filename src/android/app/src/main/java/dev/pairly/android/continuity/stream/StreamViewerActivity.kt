@@ -47,9 +47,13 @@ import dev.pairly.android.continuity.protocol.Activity as ContinuityActivity
 import dev.pairly.android.continuity.protocol.MediaActions
 import dev.pairly.android.continuity.protocol.MediaCommandPayload
 import dev.pairly.android.continuity.protocol.MessageTypes
+import dev.pairly.android.continuity.protocol.PcControlActions
+import dev.pairly.android.continuity.protocol.PcControlPayload
 import dev.pairly.android.continuity.protocol.StreamActions
 import dev.pairly.android.continuity.protocol.StreamControlPayload
 import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.continuity.remote.PcScreens
+import dev.pairly.android.continuity.remote.RemoteViews
 import dev.pairly.android.ui.LocaleText
 import dev.pairly.android.ui.tr
 import java.lang.ref.WeakReference
@@ -90,6 +94,9 @@ class StreamViewerActivity : Activity() {
     private lateinit var keyboard: KeyCaptureView
     private lateinit var modeButton: TextView
     private lateinit var fitButton: TextView
+    private lateinit var keysButton: TextView
+    private lateinit var screenButton: TextView
+    private var screen = RemoteViews.DESKTOP
 
     private var sessionId = ""
     private var profile = ""
@@ -141,6 +148,8 @@ class StreamViewerActivity : Activity() {
         // The window brings its own sound; the PC stops sending its own here (PcSound) when it starts.
         dev.pairly.android.continuity.remote.PcSound.yield()
         MediaChannel.audioSink = MediaSink { header, payload -> if (!closing) audio.play(header, payload) }
+        scope.launch { PcScreens.page.collect { refreshButtons() } }
+        if (profile == "desktop" && PcScreens.page.value.screens.isEmpty()) PcScreens.ask()
         scope.launch { MediaChannel.open.collect { if (it) onChannelOpen() else onChannelLost() } }
     }
 
@@ -189,6 +198,7 @@ class StreamViewerActivity : Activity() {
         readIntent(intent)
         if (previous != sessionId) {
             refreshShortcuts()
+            refreshButtons()
             (toolbar.getChildAt(0) as TextView).text = intent.getStringExtra("viewTitle") ?: activityInfo?.title.orEmpty()
             firstFrameShown = false
             placeholder.visibility = View.VISIBLE
@@ -198,6 +208,7 @@ class StreamViewerActivity : Activity() {
 
     private fun readIntent(intent: Intent) {
         profile = intent.getStringExtra("viewProfile").orEmpty()
+        screen = intent.getStringExtra("viewKey")?.takeIf { it.startsWith(RemoteViews.DESKTOP) } ?: RemoteViews.DESKTOP
         activityInfo = null
         sessionId = intent.getStringExtra(EXTRA_SESSION) ?: sessionId
         ownerDeviceId = intent.getStringExtra(EXTRA_OWNER) ?: ownerDeviceId
@@ -359,12 +370,16 @@ class StreamViewerActivity : Activity() {
             trackpad = getSharedPreferences("viewer", MODE_PRIVATE).getBoolean("trackpad", false)
             modeButton = pill(tr(if (trackpad) R.string.viewer_trackpad else R.string.viewer_touch)) { toggleMode() }
             fitButton = pill(tr(R.string.viewer_fit)) { toggleFit() }
+            keysButton = pill(tr(R.string.viewer_keys)) { showKeys() }
+            screenButton = pill("") { chooseScreen() }
             addView(HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     addView(modeButton)
                     addView(pill(tr(R.string.viewer_keyboard)) { toggleKeyboard() })
+                    addView(keysButton)
+                    addView(screenButton)
                     addView(fitButton)
                     addView(pill(tr(R.string.viewer_rotate)) { rotate() })
                     addView(pill(tr(R.string.action_more)) { showViewMenu() })
@@ -382,6 +397,7 @@ class StreamViewerActivity : Activity() {
             setMargins(dp(10), 0, dp(10), dp(12))
         })
         refreshShortcuts()
+        refreshButtons()
         handle = TextView(this).apply {
             text = tr(R.string.viewer_controls)
             setTextColor(Color.WHITE)
@@ -771,6 +787,41 @@ class StreamViewerActivity : Activity() {
         stage.scaleY = zoom
     }
 
+    /** The whole desktop has keys of its own and several screens; fitting to the phone is for single windows. */
+    private fun refreshButtons() {
+        val desktop = profile == "desktop"
+        val page = PcScreens.page.value
+        fitButton.visibility = if (desktop) View.GONE else View.VISIBLE
+        keysButton.visibility = if (desktop) View.VISIBLE else View.GONE
+        screenButton.visibility = if (desktop && page.screens.size > 1) View.VISIBLE else View.GONE
+        screenButton.text = screenName(screen)
+    }
+
+    private fun screenName(key: String) =
+        if (key == RemoteViews.ALL_SCREENS) tr(R.string.viewer_all_screens)
+        else tr(R.string.viewer_screen, PcScreens.page.value.screens.indexOfFirst { it.key == key }.coerceAtLeast(0) + 1)
+
+    private fun chooseScreen() {
+        val page = PcScreens.page.value
+        val keys = page.screens.map { it.key } + if (page.all) listOf(RemoteViews.ALL_SCREENS) else emptyList()
+        android.app.AlertDialog.Builder(this).setSingleChoiceItems(keys.map(::screenName).toTypedArray(), keys.indexOf(screen)) { dialog, i ->
+            dialog.dismiss()
+            if (keys[i] != screen) RemoteViews.open(this, keys[i])
+        }.show()
+    }
+
+    /** What a phone's keyboard can't press in one go. */
+    private fun showKeys() {
+        val keys = listOf(
+            R.string.keys_start to "Ctrl+Esc", R.string.keys_switch to "Alt+Tab", R.string.keys_windows to "Win+Tab",
+            R.string.keys_desktop to "Win+D", R.string.keys_close to "Alt+F4", R.string.keys_tasks to "Ctrl+Shift+Esc")
+        android.app.AlertDialog.Builder(this).setItems(keys.map { (name, combo) ->
+            android.text.SpannableStringBuilder(tr(name)).append("   " + combo, android.text.style.ForegroundColorSpan(Color.GRAY), 0) as CharSequence
+        }.toTypedArray()) { _, i ->
+            Link.send(MessageTypes.PC_CONTROL, PcControlPayload(PcControlActions.KEYS, text = keys[i].second))
+        }.show()
+    }
+
     private fun toggleMode() {
         trackpad = !trackpad
         getSharedPreferences("viewer", MODE_PRIVATE).edit().putBoolean("trackpad", trackpad).apply()
@@ -849,7 +900,7 @@ class StreamViewerActivity : Activity() {
     private fun showViewMenu() {
         val actions = linkedMapOf<String, () -> Unit>()
         if (dev.pairly.android.continuity.ContinuitySession.grants and dev.pairly.android.continuity.Access.REMOTE != 0)
-            actions[tr(R.string.views_title)] = { dev.pairly.android.continuity.remote.RemoteViews.choose(this) }
+            actions[tr(R.string.views_title)] = { RemoteViews.choose(this) }
         actions[tr(R.string.viewer_quality)] = {
             android.app.AlertDialog.Builder(this).setTitle(tr(R.string.viewer_quality))
                 .setItems(arrayOf(tr(R.string.quality_auto), tr(R.string.quality_sharp), tr(R.string.quality_smooth), tr(R.string.quality_data))) { _, i ->

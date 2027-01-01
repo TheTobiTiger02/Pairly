@@ -215,6 +215,9 @@ public sealed class WindowStreamService : IDisposable
         return StartView(deviceId, window, title, sessionId);
     }
 
+    /// <summary>Instead of a monitor's number: all of them in one picture.</summary>
+    internal const int AllMonitors = -1;
+
     // Only the separately authorized desktop request can select the monitor.
     internal StreamOffer StartDesktop(string deviceId, string sessionId, int monitor = 0) =>
         StartView(deviceId, IntPtr.Zero, "Desktop", sessionId, monitor);
@@ -286,6 +289,7 @@ public sealed class WindowStreamService : IDisposable
     private static (int Left, int Top, int Width, int Height) ViewBounds(IntPtr window, int monitor)
     {
         if (window != IntPtr.Zero) return DesktopWindows.Bounds(window);
+        if (monitor == AllMonitors) return DesktopCapture.Around(DesktopWindows.Monitors().Select(item => (item.Left, item.Top, item.Width, item.Height)));
         var (_, left, top, width, height) = MonitorAt(monitor);
         return (left, top, width, height);
     }
@@ -432,7 +436,7 @@ public sealed class WindowStreamService : IDisposable
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly TouchInjector _touch = new();
         private Pipeline? _pipeline;
-        private WindowCapture? _capture;
+        private IPictureSource? _capture;
         private AudioLoopback? _audio;
         private OpusAudioEncoder? _opus;
         private KeepAwake? _keepAwake;
@@ -530,9 +534,9 @@ public sealed class WindowStreamService : IDisposable
                 _pipeline.Encoder.RequestKeyframe();
 
                 // A monitor crop can expose another app that covers the selected window.
-                _capture = Desktop
-                    ? WindowCapture.ForMonitor(owner.SharedGpu(), MonitorAt(monitor).Monitor)
-                    : new WindowCapture(owner.SharedGpu(), window);
+                _capture = !Desktop ? new WindowCapture(owner.SharedGpu(), window)
+                    : monitor == AllMonitors ? new DesktopCapture(owner.SharedGpu(), DesktopWindows.Monitors())
+                    : WindowCapture.ForMonitor(owner.SharedGpu(), MonitorAt(monitor).Monitor);
                 _capture.Closed += () => Stop("the capture target was closed");
 
                 _capture.FrameArrived += OnFrame;
