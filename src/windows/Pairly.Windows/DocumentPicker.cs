@@ -32,7 +32,13 @@ internal sealed class DocumentPicker : Window
         SetResourceReference(BackgroundProperty, "SurfaceBrush");
         (Width, SizeToContent, ResizeMode, Topmost, WindowStartupLocation) = (380, SizeToContent.Height, ResizeMode.NoResize, true, WindowStartupLocation.CenterScreen);
         var title = new TextBlock { Text = file, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = file, FontWeight = FontWeights.SemiBold, FontSize = 15 };
-        foreach (var (_, name) in options) _devices.Items.Add(new ListBoxItem { Content = name, Padding = new Thickness(14, 8, 10, 8) });
+        foreach (var (_, name) in options)
+        {
+            // The bar of the chosen one is drawn inside the padding, so the name needs room of its own.
+            var item = new ListBoxItem { Content = new TextBlock { Text = name, Margin = new Thickness(10, 0, 0, 0) }, Padding = new Thickness(6, 8, 10, 8) };
+            System.Windows.Automation.AutomationProperties.SetName(item, name);
+            _devices.Items.Add(item);
+        }
         System.Windows.Automation.AutomationProperties.SetName(_devices, Tr("Send to", "Senden an"));
         _devices.SelectedIndex = 0;
         _devices.Visibility = options.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
