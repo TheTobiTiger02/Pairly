@@ -186,13 +186,9 @@ fun RemoteScreen(pcName: String, paired: Boolean, onCheck: () -> Unit, onUpSnap:
         }
     }
     val view = LocalView.current
-    val activity = LocalActivity.current
     DisposableEffect(view) {
         view.keepScreenOn = true
-        onDispose {
-            view.keepScreenOn = false
-            if (activity?.isChangingConfigurations != true) WindowsSession.disconnect()
-        }
+        onDispose { view.keepScreenOn = false }
     }
     val connected = status.isReady || status.phase == LinkPhase.NotAllowed
     val canTurnOn = remember(power, connected) { PcPower.canTurnOn(context) }
@@ -282,7 +278,6 @@ private fun Header(state: RemoteState, onUpSnap: () -> Unit) {
                     onClick = { open = false; PcControl.send(PcControlActions.MIC_MUTE, if (micOff) 0.0 else 1.0) }
                 )
                 DropdownMenuItem(text = { Text(stringResource(R.string.upsnap_title)) }, onClick = { open = false; onUpSnap() })
-                if (WindowsSession.active) DropdownMenuItem(text = { Text(stringResource(R.string.remote_end_session)) }, onClick = { open = false; WindowsSession.disconnect() })
             }
         }
     }

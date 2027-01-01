@@ -381,8 +381,6 @@ public partial class MainWindow
                 Tr("Both devices show what was continued lately.", "Beide Geräte zeigen, was zuletzt fortgesetzt wurde."));
             Allow(more, Access.Library, Tr("Watch recordings", "Aufnahmen ansehen"),
                 Tr("Recordings of the player on this PC, and their highlights.", "Aufnahmen des Players auf diesem PC und ihre Highlights."));
-            Allow(more, Access.SignIn, Tr("Sign in to Windows from the phone", "Vom Handy bei Windows anmelden"),
-                Tr("Uses Remote Desktop, which has to be on in Windows.", "Nutzt Remotedesktop. Das muss in Windows eingeschaltet sein."));
             Allow(more, Access.Wake, Tr("Wake this PC", "Diesen PC aufwecken"),
                 Tr("Over your network, also through another paired device.", "Über dein Netzwerk, auch mit Hilfe eines anderen gekoppelten Geräts."));
             Allow(more, Access.Hotspot, Tr("Ask for the phone's hotspot", "Hotspot des Handys anfordern"),
@@ -415,6 +413,12 @@ public partial class MainWindow
                         ? L.T("connected") : Tr("The hotspot did not appear.", "Der Hotspot ist nicht erschienen.");
             });
         }
+
+        var unlock = RemoteHelper.Installed is not null;
+        ContinueRow(ContinueCard(Tr("Unlock this PC from the phone", "Diesen PC vom Handy entsperren")), Tr("With your fingerprint, also right after turning it on", "Mit deinem Fingerabdruck, auch gleich nach dem Einschalten"),
+            unlock ? Tr("Pairly Remote is installed. Windows asks for your permission before it opens.", "Pairly Remote ist installiert. Windows fragt vor dem Öffnen um Erlaubnis.")
+                : Tr("Needs Pairly Remote, a separate download that runs before you sign in.", "Braucht Pairly Remote, einen eigenen Download, der schon vor der Anmeldung läuft."),
+            MakeButton(unlock ? Tr("Phones", "Handys") : Tr("Download", "Herunterladen"), () => { RemoteHelper.Open(); return Task.CompletedTask; }));
 
         var folders = ContinueCard(Tr("Shared folders", "Freigegebene Ordner"));
         foreach (var path in options.Folders)

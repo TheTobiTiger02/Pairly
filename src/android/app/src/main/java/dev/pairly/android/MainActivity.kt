@@ -372,11 +372,6 @@ class MainActivity : ComponentActivity(), FeatureActions {
         super.onPause()
     }
 
-    override fun onDestroy() {
-        if (isFinishing) dev.pairly.android.continuity.remote.WindowsSession.disconnect()
-        super.onDestroy()
-    }
-
     override fun onStop() {
         ClipboardSyncController.stopForegroundSync()
         super.onStop()

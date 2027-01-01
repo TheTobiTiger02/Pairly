@@ -304,7 +304,7 @@ public class HandoffReliabilityTests
     }
 
     [Fact]
-    public async Task RemoteControlDoesNotImplicitlyGrantMediaOrWindowsSignIn()
+    public async Task RemoteControlDoesNotImplicitlyGrantMediaOrTheDesktop()
     {
         await using var f = new Fixture();
         var phone = f.Pair("phone");
@@ -320,7 +320,7 @@ public class HandoffReliabilityTests
         f.Host.Grant(phone, Access.Remote);
         await f.DispatchAsync(phone, menu);
         Assert.Equal(1, requests);
-        foreach (var grant in new[] { Access.Stream, Access.Audio, Access.Desktop, Access.SignIn, Access.Library, Access.Discovery })
+        foreach (var grant in new[] { Access.Stream, Access.Audio, Access.Desktop, Access.Library, Access.Discovery })
             Assert.False(f.Host.Allows(phone, grant));
         Assert.False(await f.Host.SendAsync(phone, "player.reply", new { }));
         Assert.False(await f.Host.SendAsync(phone, MessageTypes.DeviceSound, new { on = true }));

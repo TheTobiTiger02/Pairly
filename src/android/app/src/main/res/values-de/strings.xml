@@ -601,8 +601,7 @@
     <string name="views_loading">Dein PC wird gefragt …</string>
     <string name="views_nothing">Auf deinem PC passt nichts zu „%1$s“.</string>
     <string name="views_no_answer">Dein PC hat nicht geantwortet. Prüfe die Verbindung und aktualisiere Pairly dort.</string>
-    <string name="views_sign_in">Windows ist gesperrt. Melde dich an, um die Fenster hier zu sehen.</string>
-    <string name="views_sign_in_action">Anmelden</string>
+    <string name="views_locked">Windows ist gesperrt. Entsperre es zuerst im Tab „Fernbedienung“.</string>
     <string name="remote_title">Fernbedienung</string>
     <string name="action_more">Mehr</string>
     <string name="remote_not_allowed">Dein PC erlaubt das noch nicht. Öffne in Pairly am PC „Fortsetzen“ und erlaube die Fernbedienung für dieses Handy.</string>
@@ -610,7 +609,6 @@
     <string name="remote_mic_on">Mikrofon am PC einschalten</string>
     <string name="remote_mic_off">Mikrofon am PC stummschalten</string>
     <string name="remote_sleep">Schlafen</string>
-    <string name="remote_end_session">Windows-Sitzung beenden</string>
     <string name="remote_type">Tippen</string>
     <string name="remote_windows">Fenster</string>
     <string name="remote_lock">Sperren</string>
@@ -644,17 +642,6 @@
     <string name="shortcut_desktop">Desktop zeigen</string>
     <string name="shortcut_switch">Fenster wechseln</string>
     <string name="shortcut_close_tab">Tab schließen</string>
-    <string name="signin_network">Verbinde dich über dein Heimnetz oder Tailscale, um dich anzumelden.</string>
-    <string name="signin_unavailable">Die Windows-Anmeldung gibt es in dieser Version nicht.</string>
-    <string name="signin_waiting">Es wird noch auf Windows gewartet.</string>
-    <string name="signin_user">Windows-Benutzername oder Domäne\\Benutzer</string>
-    <string name="signin_password">Windows-Passwort</string>
-    <string name="signin_title">Bei %1$s anmelden</string>
-    <string name="signin_body">Nutze das Konto, in dem Pairly läuft. Windows schaltet dabei vielleicht den Bildschirm am PC ab. Dein Passwort geht direkt per Remotedesktop an Windows.</string>
-    <string name="signin_missing">Gib Benutzername und Passwort ein.</string>
-    <string name="signin_connecting">Verbindung zu Windows …</string>
-    <string name="signin_ended">Die Windows-Sitzung ist beendet.</string>
-    <string name="signin_failed">Anmeldung fehlgeschlagen. Prüfe dein Windows-Konto und ob Remotedesktop eingeschaltet ist.</string>
     <string name="continue_needs">Dafür fehlt noch dein OK in Android</string>
     <string name="continue_what">Was mitkommt</string>
     <string name="continue_chat_detail">Der offene Chat und dein Entwurf, nicht die Nachrichten darin</string>

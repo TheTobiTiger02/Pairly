@@ -15,7 +15,7 @@ In **Continue → Settings** on Windows, grant only the features you want for ea
 | See and use a whole monitor | Control PC input, apps and media + Show full desktop | Android **Remote** shows the chosen monitor as a picture every two seconds (four away from home). Tap it to open it live, or pick another monitor below it. |
 | Hear a streamed app | Audio permission + **Stream window audio** | Set **Also play streamed apps on PC speakers** before opening the stream. |
 | Use a compatible video library | Watch recordings and edit player highlights | Start the compatible Windows player. Its title appears in Android **Continue** when it answers. |
-| Sign in from a locked PC | Offer Windows sign-in, PC control and the desired view grants | Tap **Sign in** in Android **Remote** on home Wi-Fi or Tailscale. |
+| Unlock the PC, also right after it started | Pairly Remote, installed on the PC (see below). No grant: the phones are listed there. | Tap **Unlock** in Android **Remote** and use your fingerprint. |
 | Turn the PC on | Wake PC and use wake relays. Nothing extra for UpSnap | Tap **Turn on and connect** in Android **Remote** or on Home. |
 | Restart or turn it off | Lock, sleep and shut down | Android **Remote**, below the media controls. |
 
@@ -34,13 +34,29 @@ Use Tailscale on both devices and connect once while the PC advertises its Tails
 
 The optional **Pairly.Coordination** service discovers a directly reachable IPv4 address. It does not open ports, traverse arbitrary NAT, or relay media. No shared service URL ships with this preview. For a test deployment, run the ASP.NET service with a trusted HTTPS certificate and direct client connections. Set the Windows process environment variable `PAIRLY_COORDINATOR` to that HTTPS origin, restart Pairly and opt in per phone. The coordinator sees the public IP and a pairing-specific opaque lookup key. It keeps entries in memory for two minutes and refreshes every 40 seconds. Disable the grant while connected to clear the phone setting. Do not log request headers. Direct discovery still needs reachable Pairly transport and media endpoints. Prefer Tailscale on filtered networks.
 
-**Windows sign-in is experimental.** Use a Windows edition that supports hosting Remote Desktop with NLA enabled, a valid Remote Desktop certificate and the default listener. Pairly on Windows must already be running under the account you sign in to. The phone checks the certificate fingerprint supplied by the paired Windows host, then uses FreeRDP for Windows authentication. Use your Windows account password, not a local PIN. Signing in may disconnect the console. End the session from Remote. Never expose the Remote Desktop port to the internet. This flow has not been validated with a live Windows account or after a reboot.
+### Unlocking the PC
+
+**Pairly Remote** is a separate, optional install (`Pairly-Remote-Setup.exe`, needs administrator rights once). Open it from **Continue → Settings → Unlock this PC from the phone** in Pairly on the PC. Enter your Windows password once, then scan the code in Android **Remote → Unlock with your fingerprint**. Repeat it after changing the Windows password or the phone's fingerprints.
+
+What it installs, all removed again through Windows' **Installed apps**:
+
+- a Windows service that answers the phone on TCP port 7820 before anyone has signed in, from private and Tailscale addresses only;
+- a sign-in add-on (credential provider), which hands the password to Windows' own sign-in screen. PIN, password and Windows Hello stay as they are. The PC's own display is used, so nothing is left in a Remote Desktop session.
+
+How the password is protected:
+
+- The PC stores it encrypted with a random key. That key is encrypted for a key that exists only in the phone's keystore and needs a fingerprint each time. Neither device can open it alone.
+- The random key is replaced with every unlock. The phone checks the PC's certificate against the one in the code it scanned.
+- The normal Pairly app never sees the password. Five failed tries block an address for 15 minutes.
+- Someone who controls the PC as an administrator can read the password at the moment it is used, as with any sign-in.
+
+Unlocks and refusals are in the Windows event log under **Application → Pairly Remote**. After an unlock the desktop is visible at the PC too.
 
 ### Turning the PC on and off
 
 An [UpSnap](https://github.com/seriousm4x/UpSnap) server at home can turn the PC on from anywhere. Set it up in Android **Remote → ⋮ → Turn on with UpSnap**. Use its Tailscale address, and best an UpSnap user that may only see and power this PC. Plain `http` is accepted only for private addresses and Tailscale; anything else needs `https`. A private address such as `192.168.1.10` can belong to another device on someone else's Wi-Fi, which would then receive the login unencrypted. The Tailscale address can't. The phone finds the PC in UpSnap by its network card, so connect to the PC once first. Without UpSnap, the phone wakes the PC itself at home or asks a wake relay.
 
-Pairly on the PC starts with Windows sign-in. After a cold start the phone therefore shows **On, waiting for sign-in** until someone signs in at the PC.
+Pairly on the PC starts with Windows sign-in. With Pairly Remote the phone asks for your fingerprint as soon as Windows is ready. Without it, it shows **On, waiting for sign-in** until someone signs in at the PC.
 
 After **Turn off** the phone watches for ten minutes whether the PC comes back on by itself, and says so. It can see that through UpSnap, or when Pairly connects again.
 
@@ -56,12 +72,12 @@ The PC owns the recordings, chat index, preview frames, bookmarks and progress. 
 
 ## Build and verification
 
-The Android native sign-in libraries target ARM64 and x86‑64. Rebuild with `bash src/android/rdp/build.sh` on x86‑64 Linux or WSL. The script downloads and verifies pinned FreeRDP, OpenSSL and Android NDK archives. Runtime license notices are packaged in Android assets. Use `dotnet build Pairly.sln -c Release` for the Windows components. Run the Android unit, lint and connected suites from `src/android` using an isolated emulator. Close a running Pairly host before running the unmodified host test harness because it owns fixed ports.
+Use `dotnet build Pairly.sln -c Release` for the Windows components. The sign-in add-on in `src/windows/PairlyUnlock` is C++ and is built along with `Pairly.Remote`; that needs Visual Studio or its Build Tools with the C++ tools. Run the Android unit, lint and connected suites from `src/android` using an isolated emulator. Close a running Pairly host before running the unmodified host test harness because it owns fixed ports.
 
 ### Physical validation still required
 
 1. Compare 20 mirror drags against a regular window on the same display. Record the worst and 95th-percentile delay. Aim for a difference within one refresh. Check mixed-DPI displays and fullscreen transitions.
 2. Switch between screen and audio ten times. Verify one audio stream, no video traffic in audio-only mode, denial recovery, mute restoration and behavior during calls and disconnects.
 3. Play a local recording, browser video and live app for ten minutes each on home Wi-Fi and mobile data. Measure stalls and the proportion of samples within 80 ms A/V sync. Throttle 12 → 3 → 1.5 → 12 Mbps and measure adaptation within five seconds and improvement within thirty.
-4. Test separate networks, blocked routes, coordinator outage, UpSnap on a real server, wake relay, lock, bad credentials, certificate rotation, cancellation, revocation, app switching and return to the console on a dedicated test account.
+4. Test separate networks, blocked routes, coordinator outage, UpSnap on a real server, wake relay, a cold start with unlocking, a changed Windows password, and a removed phone.
 5. Check every player control against the Windows quick start guide. Verify a phone bookmark and timing edit in Windows after reopening, then compare the exported playlists. Full feature parity remains unverified.

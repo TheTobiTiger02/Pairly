@@ -28,7 +28,7 @@ internal object RemoteViews {
     @Serializable data class Reply(val requestId: String, val desktop: Boolean = false,
         val targets: List<Target> = emptyList(), val offer: StreamOffer? = null,
         val profile: String = "", val error: String? = null,
-        val pin: String? = null, val machine: String = "", val icons: Map<String, String>? = null,
+        val icons: Map<String, String>? = null,
         val locked: Boolean? = null, val screens: List<PcScreens.Wire>? = null, val windows: List<String> = emptyList())
     /** A small picture of one window; they follow the list one by one. */
     @Serializable data class Preview(val requestId: String, val key: String, val image: String)
@@ -41,9 +41,7 @@ internal object RemoteViews {
         val targets: List<Target> = emptyList(),
         val icons: Map<String, Bitmap> = emptyMap(),
         val previews: Map<String, Bitmap> = emptyMap(),
-        val error: String? = null,
-        /** The PC is locked and offers to sign in from here. */
-        val signIn: Boolean = false
+        val error: String? = null
     )
 
     const val DESKTOP = "desktop"
@@ -113,10 +111,7 @@ internal object RemoteViews {
             pending = ""
             val offer = reply.offer
             when {
-                reply.pin != null -> {
-                    pageFlow.value = Page(signIn = true)
-                    WindowsSession.prompt(activity, reply.machine, reply.pin)
-                }
+                reply.locked == true -> pageFlow.update { it.copy(loading = false, opening = null, error = activity.tr(R.string.views_locked)) }
                 reply.error != null -> pageFlow.update { it.copy(loading = false, opening = null, error = reply.error) }
                 offer != null -> {
                     pageFlow.update { it.copy(opening = null) }

@@ -601,8 +601,7 @@
     <string name="views_loading">Asking your PC…</string>
     <string name="views_nothing">Nothing on your PC matches “%1$s”.</string>
     <string name="views_no_answer">Your PC didn’t answer. Check the connection, and update Pairly there.</string>
-    <string name="views_sign_in">Windows is locked. Sign in to see its windows here.</string>
-    <string name="views_sign_in_action">Sign in</string>
+    <string name="views_locked">Windows is locked. Unlock it in the Remote tab first.</string>
     <string name="remote_title">Remote</string>
     <string name="action_more">More</string>
     <string name="remote_not_allowed">Your PC doesn’t allow this yet. In Pairly on the PC, open Continue and allow the remote for this phone.</string>
@@ -610,7 +609,6 @@
     <string name="remote_mic_on">Turn the PC’s microphone on</string>
     <string name="remote_mic_off">Mute the PC’s microphone</string>
     <string name="remote_sleep">Sleep</string>
-    <string name="remote_end_session">End Windows session</string>
     <string name="remote_type">Type</string>
     <string name="remote_windows">Windows</string>
     <string name="remote_lock">Lock</string>
@@ -644,17 +642,6 @@
     <string name="shortcut_desktop">Show desktop</string>
     <string name="shortcut_switch">Switch window</string>
     <string name="shortcut_close_tab">Close tab</string>
-    <string name="signin_network">Connect through your home network or Tailscale to sign in.</string>
-    <string name="signin_unavailable">Signing in to Windows isn’t available in this version.</string>
-    <string name="signin_waiting">Still waiting for Windows.</string>
-    <string name="signin_user">Windows user name or domain\\user</string>
-    <string name="signin_password">Windows password</string>
-    <string name="signin_title">Sign in to %1$s</string>
-    <string name="signin_body">Use the account Pairly runs in. Windows may turn off the PC’s own screen. Your password goes straight to Windows over Remote Desktop.</string>
-    <string name="signin_missing">Enter a user name and password.</string>
-    <string name="signin_connecting">Connecting to Windows…</string>
-    <string name="signin_ended">The Windows session ended.</string>
-    <string name="signin_failed">Couldn’t sign in. Check your Windows account and that Remote Desktop is on.</string>
     <string name="continue_needs">This still needs your OK in Android</string>
     <string name="continue_what">What goes along</string>
     <string name="continue_chat_detail">The open chat and your draft, not the messages in it</string>

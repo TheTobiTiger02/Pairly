@@ -93,6 +93,8 @@ Windows: WPF (.NET 9) with a hand-built Fluent 2 design system (Mica, light/dark
 | `src/windows/Pairly.Server` | Loopback management API and pinned LAN WSS device transport |
 | `src/windows/Pairly.Windows` | The desktop app (normal Windows entry point) |
 | `src/windows/Pairly.Continuity` | Continue permissions, activity handoff, browser, remote and media services |
+| `src/windows/Pairly.Remote` | Pairly Remote: the optional service, its setup window and installer for unlocking the PC from the phone |
+| `src/windows/PairlyUnlock` | The sign-in add-on (C++) Pairly Remote installs |
 | `src/windows/Pairly.Host` | Optional server-only developer wrapper |
 | `src/android` | Android app (`app`), ADB-mode server (`server`) and shared streaming code (`streamcore`) |
 | `tests/Pairly.Tests` | Dependency-free .NET protocol, core and server tests |
