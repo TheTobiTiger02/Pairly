@@ -60,12 +60,20 @@ public sealed class WindowStreamService : IDisposable
         };
         channels.ChannelChanged += (deviceId, open) =>
         {
-            if (!open && _sessions.TryGetValue(deviceId, out var session))
-            {
-                session.Stop("the phone disconnected");
-            }
+            if (!_sessions.TryGetValue(deviceId, out var session)) return;
+            if (open) session.ResumeIfAsked();
+            else session.Pause();
         };
     }
+
+    /// <summary>How long a stream waits for a phone whose connection dropped, for example between Wi-Fi and mobile data.</summary>
+    public static readonly TimeSpan ResumeWithin = TimeSpan.FromSeconds(60);
+
+    /// <summary>Whether the phone may still see the desktop (true) or a window (false). Asked again when it comes back.</summary>
+    internal Func<string, bool, bool>? Allowed { get; set; }
+
+    /// <summary>A phone continued a stream after its connection dropped. Any thread.</summary>
+    public event Action<string>? Resumed;
 
     /// <summary>A stream to a phone (device id) started (true) or ended (false), with the window's title. Any thread.</summary>
     public event Action<string, string, bool>? SessionChanged;
@@ -148,6 +156,9 @@ public sealed class WindowStreamService : IDisposable
     public bool KeepAwakeWhileStreaming { get; set; } = true;
 
     public bool IsStreaming => !_sessions.IsEmpty;
+
+    /// <summary>A phone is about to click, touch or type.</summary>
+    public event Action? InputArrived;
 
     /// <summary>Whether a window is streamed to this phone (it then takes the phone's input).</summary>
     public bool IsStreamingTo(string deviceId) => _sessions.ContainsKey(deviceId);
@@ -243,6 +254,8 @@ public sealed class WindowStreamService : IDisposable
 
         if (!_sessions.TryGetValue(deviceId, out var session) || session.SessionId != control.SessionId)
         {
+            // Too late to continue: the viewer shouldn't wait for it.
+            if (control.Action == StreamActions.Resume) SendEnd(deviceId, control.SessionId, "the stream is over");
             return;
         }
 
@@ -252,6 +265,9 @@ public sealed class WindowStreamService : IDisposable
             case "quality": session.SetQuality(StreamQuality.High); break;
             case "performance": session.SetQuality(StreamQuality.Performance); break;
             case "dataSaver": session.SetQuality(StreamQuality.DataSaver); break;
+            case StreamActions.Resume:
+                session.Resume();
+                break;
             case StreamActions.Stop:
                 session.Stop("the phone closed the stream");
                 break;
@@ -283,13 +299,23 @@ public sealed class WindowStreamService : IDisposable
         if (_sessions.TryGetValue(deviceId, out var session)) session.Stop("Sharing stopped");
     }
 
-    public void StopAll()
+    /// <summary>The phone lost its connection: nothing it held stays pressed, and the stream waits for it.</summary>
+    internal void Pause(string deviceId)
+    {
+        if (_sessions.TryGetValue(deviceId, out var session)) session.Pause();
+    }
+
+    /// <summary><paramref name="code"/> tells the phone why, when it is something to explain.</summary>
+    public void StopAll(string reason = "stopped on the PC", string? code = null)
     {
         foreach (var session in _sessions.Values)
         {
-            session.Stop("stopped on the PC");
+            session.Stop(reason, code: code);
         }
     }
+
+    private void SendEnd(string deviceId, string sessionId, string reason, string? code = null) =>
+        _channels.Send(deviceId, StreamChannel.Meta, StreamRecordFlags.None, 0, JsonSerializer.SerializeToUtf8Bytes(new { type = "end", session = sessionId, reason, code }));
 
     public void Dispose()
     {
@@ -365,7 +391,9 @@ public sealed class WindowStreamService : IDisposable
         {
             try
             {
-                session.HandleInput(ControlMessages.Decode(payload));
+                var message = ControlMessages.Decode(payload);
+                if (message is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage)) InputArrived?.Invoke();
+                session.HandleInput(message);
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or ArgumentOutOfRangeException)
             {
@@ -417,6 +445,10 @@ public sealed class WindowStreamService : IDisposable
         private byte[]? _savedPlacement;
         private bool _keyframeSent;
         private volatile bool _hidden;
+        private volatile bool _paused;
+        private bool _resumeAsked, _sendsOpus;
+        private Timer? _giveUp;
+        private StreamQuality _quality = owner.Quality;
         private int _width = width, _height = height;
         private (int Width, int Height) _full = (width, height);
         private TimeSpan _lastProbe;
@@ -433,6 +465,7 @@ public sealed class WindowStreamService : IDisposable
             lock (_gate)
             {
                 if (_stopped != 0) return;
+                _quality = quality;
                 _bitrate = new(quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
                 _pipeline?.Encoder.SetBitrate(_bitrate.Bitrate);
                 Resize(_full);
@@ -512,26 +545,7 @@ public sealed class WindowStreamService : IDisposable
         {
             try
             {
-                _audio = Desktop ? AudioLoopback.AllExcept(Environment.ProcessId) : AudioLoopback.ForWindow(window);
-
-                // Opus away from home, when the phone plays it: a tenth of the PCM's bitrate for the
-                // same sound. On the home Wi-Fi, PCM costs the phone less (see OpusAudio).
-                var opus = owner.SendsOpus(deviceId) ? new OpusAudioEncoder() : null;
-                _opus = opus;
-                _audio.Captured += (pcm, count) =>
-                {
-                    var at = (long)_clock.Elapsed.TotalMicroseconds;
-                    if (opus is null)
-                    {
-                        owner._channels.Send(deviceId, StreamChannel.Audio, StreamRecordFlags.None, at, pcm[..count]);
-                    }
-                    else
-                    {
-                        opus.Encode(pcm.AsSpan(0, count), packet => owner._channels.Send(deviceId, StreamChannel.Audio, StreamRecordFlags.Opus, at, packet));
-                    }
-                };
-                _audio.Start();
-                owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.audio", opus is null ? "pcm" : $"opus {OpusAudio.Bitrate / 1000} kbit/s", deviceId);
+                OpenAudio();
 
                 // The sound continues on the phone only. The capture takes the app's audio before
                 // the mixer's volume, so turning the app down here doesn't quiet the phone.
@@ -553,6 +567,96 @@ public sealed class WindowStreamService : IDisposable
                 // Video without sound still beats nothing.
                 owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.audio.failed", ex.Message, deviceId, DiagnosticsSeverity.Warning);
             }
+        }
+
+        private void OpenAudio()
+        {
+            _audio = Desktop ? AudioLoopback.AllExcept(Environment.ProcessId) : AudioLoopback.ForWindow(window);
+
+            // Opus away from home, when the phone plays it: a tenth of the PCM's bitrate for the
+            // same sound. On the home Wi-Fi, PCM costs the phone less (see OpusAudio).
+            _sendsOpus = owner.SendsOpus(deviceId);
+            var opus = _sendsOpus ? new OpusAudioEncoder() : null;
+            _opus = opus;
+            _audio.Captured += (pcm, count) =>
+            {
+                var at = (long)_clock.Elapsed.TotalMicroseconds;
+                if (opus is null)
+                {
+                    owner._channels.Send(deviceId, StreamChannel.Audio, StreamRecordFlags.None, at, pcm[..count]);
+                }
+                else
+                {
+                    opus.Encode(pcm.AsSpan(0, count), packet => owner._channels.Send(deviceId, StreamChannel.Audio, StreamRecordFlags.Opus, at, packet));
+                }
+            };
+            _audio.Start();
+            owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.audio", opus is null ? "pcm" : $"opus {OpusAudio.Bitrate / 1000} kbit/s", deviceId);
+        }
+
+        /// <summary>The phone is out of reach. Its fingers and buttons are let go at once; the picture waits for it.</summary>
+        public void Pause()
+        {
+            _touch.ReleaseAll();
+            InputInjector.ReleaseAll();
+            lock (_gate)
+            {
+                if (_stopped != 0 || _paused) return;
+                _paused = true;
+                _resumeAsked = false;
+                _giveUp = new Timer(_ => Stop("the phone did not come back"), null, ResumeWithin, Timeout.InfiniteTimeSpan);
+            }
+
+            owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.paused", title, deviceId);
+        }
+
+        /// <summary>The phone is back and its viewer is still open.</summary>
+        public void Resume()
+        {
+            if (owner.Allowed?.Invoke(deviceId, Desktop) == false)
+            {
+                Stop("no longer allowed");
+                return;
+            }
+
+            lock (_gate)
+            {
+                if (_stopped != 0) return;
+                if (!owner._channels.IsOpen(deviceId))
+                {
+                    _resumeAsked = true;
+                    return;
+                }
+
+                _paused = _resumeAsked = false;
+                _giveUp?.Dispose();
+                _giveUp = null;
+                // It may have changed from Wi-Fi to mobile data meanwhile.
+                _bitrate = new(_quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
+                _pipeline?.Encoder.SetBitrate(_bitrate.Bitrate);
+                if (_audio is not null && _sendsOpus != owner.SendsOpus(deviceId))
+                {
+                    _audio.Dispose();
+                    _opus?.Dispose();
+                    try { OpenAudio(); }
+                    catch (Exception ex) { owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.audio.failed", ex.Message, deviceId, DiagnosticsSeverity.Warning); }
+                }
+
+                Resize(_full);
+                SendMeta(new { type = "format", session = SessionId, width = _width, height = _height, title });
+                _keyframeSent = false;
+                _lastFrame = TimeSpan.FromDays(-1);
+                RequestKeyframe();
+            }
+
+            owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.resumed", title, deviceId);
+            owner.Resumed?.Invoke(deviceId);
+        }
+
+        /// <summary>The viewer's wish can arrive before its channel does.</summary>
+        public void ResumeIfAsked()
+        {
+            if (_resumeAsked) Resume();
         }
 
         public void RequestKeyframe() => _pipeline?.Encoder.RequestKeyframe();
@@ -671,7 +775,7 @@ public sealed class WindowStreamService : IDisposable
 
                 // Hidden on the phone: keep the latest picture for its return, but encode and send
                 // nothing, so its Wi-Fi radio can rest. Audio carries on.
-                if (!_hidden)
+                if (!_hidden && !_paused)
                 {
                     pipeline.Encoder.TryEncode(nv12, (long)now.TotalMicroseconds);
                 }
@@ -688,7 +792,7 @@ public sealed class WindowStreamService : IDisposable
             var now = _clock.Elapsed;
             var interval = now < TimeSpan.FromSeconds(2) ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromMilliseconds(500);
             if (_lastNv12 is not { } nv12 || _pipeline is not { } pipeline || now - _lastFrame < interval
-                || _hidden || Volatile.Read(ref _stopped) != 0)
+                || _hidden || _paused || Volatile.Read(ref _stopped) != 0)
             {
                 return;
             }
@@ -866,7 +970,7 @@ public sealed class WindowStreamService : IDisposable
         private void SendMeta(object meta) =>
             owner._channels.Send(deviceId, StreamChannel.Meta, StreamRecordFlags.None, 0, JsonSerializer.SerializeToUtf8Bytes(meta));
 
-        public void Stop(string reason, bool bringToFront = false, bool notify = true)
+        public void Stop(string reason, bool bringToFront = false, bool notify = true, string? code = null)
         {
             if (Interlocked.Exchange(ref _stopped, 1) != 0)
             {
@@ -887,7 +991,9 @@ public sealed class WindowStreamService : IDisposable
                     owner.RememberMuted(muted, null);
                     _mutedProcess = null;
                 }
+                _giveUp?.Dispose();
                 _touch.Dispose();
+                InputInjector.ReleaseAll();
                 _keepAwake?.Dispose();
                 if (_pipeline is { } pipeline && ReferenceEquals(pipeline.Sink, this))
                 {
@@ -907,7 +1013,7 @@ public sealed class WindowStreamService : IDisposable
 
             if (notify)
             {
-                SendMeta(new { type = "end", session = SessionId, reason });
+                owner.SendEnd(deviceId, SessionId, reason, code);
             }
 
             owner._sessions.TryRemove(new KeyValuePair<string, Session>(deviceId, this));

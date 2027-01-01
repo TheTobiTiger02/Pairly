@@ -24,6 +24,7 @@ public sealed class PcRemote
     {
         _host = host;
         host.MediaChannels.RecordReceived += OnRecord;
+        host.MediaChannels.ChannelChanged += (_, open) => { if (!open) InputInjector.ReleaseAll(); };
         host.MessageReceived += OnMessageAsync;
     }
 
@@ -44,6 +45,8 @@ public sealed class PcRemote
             return;
         }
 
+        _host.Away.Used(deviceId);
+        _host.Away.Typing();
         switch (message)
         {
             case MouseMoveMessage move:
@@ -71,6 +74,7 @@ public sealed class PcRemote
             return;
         }
 
+        _host.Away.Typing();
         switch (control.Action)
         {
             case PcControlActions.Volume when control.Value is { } level:
@@ -99,6 +103,7 @@ public sealed class PcRemote
                 _ = Task.Delay(500).ContinueWith(_ => SetSuspendState(false, false, false));
                 break;
             case PcControlActions.Keys when control.Text is { } keys && KeyCombo.Parse(keys) is { } combo:
+                _host.Away.Used(deviceId);
                 InputInjector.Chord(combo.Key, combo.Modifiers);
                 break;
             case PcControlActions.Open when control.Text is { } address && IsWebAddress(address):

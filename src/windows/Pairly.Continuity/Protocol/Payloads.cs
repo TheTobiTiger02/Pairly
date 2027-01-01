@@ -329,6 +329,9 @@ public static class StreamActions
     public const string Fit = "fit";
     public const string Unfit = "unfit";
 
+    /// <summary>From the viewer, back after its connection dropped.</summary>
+    public const string Resume = "resume";
+
     /// <summary>From the viewer: the first frame is on screen, <see cref="StreamControlPayload.ElapsedMs"/> after the user asked.</summary>
     public const string FirstFrame = "first-frame";
 }

@@ -91,6 +91,8 @@ object StreamActions {
     const val FIT = "fit"
     const val UNFIT = "unfit"
     const val FIRST_FRAME = "first-frame"
+    /** Back after the connection dropped: the PC keeps the picture for a minute. */
+    const val RESUME = "resume"
 }
 
 object MediaActions {

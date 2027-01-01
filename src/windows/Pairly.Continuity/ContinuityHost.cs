@@ -32,6 +32,7 @@ public sealed class ContinuityOptions
     public StreamQuality Quality { get; set; }
     public bool PlayOnBoth { get; set; }
     public bool StreamAudio { get; set; }
+    public AwayScreen AwayScreen { get; set; }
 }
 
 internal sealed class LookupHandler(ContinuityHost host) : HttpClientHandler
@@ -68,6 +69,7 @@ public sealed class ContinuityHost : IDisposable
     public PcSound Sound { get; }
     public DeviceSound DeviceSounds { get; }
     public PcRemote Remote { get; }
+    public AwayGuard Away { get; }
     public event Func<string, Envelope, Task>? MessageReceived;
     public event Action<string, bool>? DeviceConnectionChanged;
     private string SettingsPath => Path.Combine(StorageDirectory, "continuity.json");
@@ -83,7 +85,13 @@ public sealed class ContinuityHost : IDisposable
         MediaChannels = new(link.Tickets, Diagnostics);
         WindowStreams = new(MediaChannels, Diagnostics, Timeline) { MutedAppsPath = Path.Combine(StorageDirectory, "muted-apps.json") };
         WindowStreams.AudioAllowed = id => Allows(id, Access.Audio);
+        WindowStreams.Allowed = (id, desktop) => desktop ? Allows(id, Access.Remote | Access.Desktop) : Allows(id, Access.Stream) && (Sharing(id) || Allows(id, Access.Remote));
         WindowStreams.RestoreMutedApps();
+        Away = new(MediaChannels.IsRemote, () => WindowStreams.IsStreaming);
+        WindowStreams.SessionChanged += (id, _, started) => { if (started) Away.Used(id); };
+        WindowStreams.Resumed += id => Away.Used(id);
+        WindowStreams.InputArrived += () => Away.Typing();
+        Away.Interrupted += local => WindowStreams.StopAll(local ? "someone is using the PC" : "Windows was locked", local ? "local" : null);
         Sound = new(MediaChannels, WindowStreams, Diagnostics);
         DeviceSounds = new(this);
         Remote = new(this);
@@ -103,6 +111,7 @@ public sealed class ContinuityHost : IDisposable
         WindowStreams.Quality = Options.Quality;
         WindowStreams.PlayOnBoth = Options.PlayOnBoth;
         WindowStreams.StreamAudio = Options.StreamAudio;
+        Away.Mode = Options.AwayScreen;
     }
 
     public void Save()
@@ -126,6 +135,7 @@ public sealed class ContinuityHost : IDisposable
         if (_online.TryGetValue(id, out var gen))
         {
             var participating = _participation.GetValueOrDefault(id);
+            WindowStreams.Stop(id);
             Disconnect(id, gen);
             _participation[id] = participating;
             Connect(id, gen);
@@ -140,7 +150,7 @@ public sealed class ContinuityHost : IDisposable
         if (!_online.TryRemove(new KeyValuePair<string,long>(id, generation))) return;
         _participation.TryRemove(id, out _);
         foreach (var key in _mediaLeases.Keys.Where(key => key.Device == id)) _mediaLeases.TryRemove(key, out _);
-        WindowStreams.Stop(id);
+        WindowStreams.Pause(id);
         _library.Revoke(id);
         Sound.Stop(id);
         MediaChannels.Disconnect(id);
@@ -295,6 +305,7 @@ public sealed class ContinuityHost : IDisposable
         Sound.Dispose();
         DeviceSounds.Dispose();
         WindowStreams.Dispose();
+        Away.Dispose();
         MediaChannels.Dispose();
     }
 

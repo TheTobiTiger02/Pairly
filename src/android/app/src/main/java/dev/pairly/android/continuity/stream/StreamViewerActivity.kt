@@ -58,7 +58,11 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -99,6 +103,11 @@ class StreamViewerActivity : Activity() {
     private var fitted = true
     private var firstFrameShown = false
     private var closingByUser = false
+    private val scope = MainScope()
+    private lateinit var waiting: View
+
+    /** From losing the channel until the PC's picture is back. */
+    @Volatile private var reconnecting = false
     private val modifiers = mutableSetOf<Int>()
 
     @Volatile private var decoder: MediaCodec? = null
@@ -132,6 +141,45 @@ class StreamViewerActivity : Activity() {
         // The window brings its own sound; the PC stops sending its own here (PcSound) when it starts.
         dev.pairly.android.continuity.remote.PcSound.yield()
         MediaChannel.audioSink = MediaSink { header, payload -> if (!closing) audio.play(header, payload) }
+        scope.launch { MediaChannel.open.collect { if (it) onChannelOpen() else onChannelLost() } }
+    }
+
+    // ---- Connection ----
+
+    private val leave = Runnable { finish() }
+    private val giveUp = Runnable { endedByPc(R.string.viewer_lost) }
+
+    /** The last picture stays, dimmed. The PC waits a minute for this phone, for example while it changes from Wi-Fi to mobile data. */
+    private fun onChannelLost() {
+        if (reconnecting || closingByUser) return
+        reconnecting = true
+        releaseModifiers()
+        waiting.visibility = View.VISIBLE
+        main.removeCallbacks(giveUp)
+        main.postDelayed(giveUp, RESUME_MS)
+    }
+
+    private fun onChannelOpen() {
+        if (!reconnecting) return
+        sendControl(StreamActions.RESUME)
+        if (decoderSurface != null) control(ControlMessageCodec.visibility(true))
+        // A PC that doesn't know how to continue says nothing.
+        main.removeCallbacks(giveUp)
+        main.postDelayed(giveUp, ANSWER_MS)
+    }
+
+    private fun onPictureBack() {
+        if (!reconnecting) return
+        reconnecting = false
+        main.removeCallbacks(giveUp)
+        waiting.visibility = View.GONE
+    }
+
+    private fun endedByPc(message: Int) {
+        if (closingByUser || isFinishing) return
+        Toast.makeText(this, tr(message), Toast.LENGTH_LONG).show()
+        closingByUser = true
+        finish()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -169,10 +217,23 @@ class StreamViewerActivity : Activity() {
         }
     }
 
-    override fun onDestroy() {
+    override fun onStart() {
+        super.onStart()
+        main.removeCallbacks(leave)
+    }
 
+    override fun onStop() {
+        super.onStop()
+        // Out of sight for a while is the same as closed: the PC stays unlocked for as long as this is open.
+        if (!isFinishing) main.postDelayed(leave, RESUME_MS)
+    }
+
+    override fun onDestroy() {
         if (current?.get() === this) current = null
         closing = true
+        scope.cancel()
+        main.removeCallbacks(giveUp)
+        main.removeCallbacks(leave)
         MediaChannel.attachVideo(null)
         MediaChannel.metaSink = null
         MediaChannel.audioSink = null
@@ -257,6 +318,26 @@ class StreamViewerActivity : Activity() {
             addView(ProgressBar(context), LinearLayout.LayoutParams(dp(32), dp(32)))
         }
         root.addView(placeholder, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        waiting = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(140, 0, 0, 0))
+            // Nothing tapped meanwhile should reach the PC later.
+            isClickable = true
+            visibility = View.GONE
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(12), dp(20), dp(12))
+                background = rounded(Color.argb(235, 28, 28, 34), 12f)
+                addView(ProgressBar(context).apply { indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE) }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(12) })
+                addView(TextView(context).apply {
+                    text = tr(R.string.viewer_reconnecting)
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                })
+            }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER))
+        }
+        root.addView(waiting, FrameLayout.LayoutParams(MATCH, MATCH))
 
         keyboard = KeyCaptureView(this)
         root.addView(keyboard, FrameLayout.LayoutParams(1, 1))
@@ -458,17 +539,14 @@ class StreamViewerActivity : Activity() {
                     applyOrientation()
                 }
             }
-            "end" -> if (!closingByUser) {
-                Toast.makeText(this, R.string.viewer_ended, Toast.LENGTH_SHORT).show()
-                closingByUser = true
-                finish()
-            }
+            "end" -> endedByPc(if (meta["code"]?.jsonPrimitive?.contentOrNull == "local") R.string.viewer_local else R.string.viewer_ended)
         }
     }
 
     /** Runs on the media channel's reader thread. */
     private fun onVideo(header: StreamProtocol.RecordHeader, payload: ByteArray) {
         if (closing) return
+        if (reconnecting && header.isKeyframe) main.post { onPictureBack() }
         if (header.isCodecConfig) {
             startDecoder()
         }
@@ -942,6 +1020,9 @@ class StreamViewerActivity : Activity() {
         /** The PC's encoder runs at 60 frames a second (`H264Encoder.Create`). */
         private const val STREAM_FPS = 60f
         private const val PC_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_ALT_ON or KeyEvent.META_CTRL_ON or KeyEvent.META_META_ON
+        /** As long as the PC keeps the picture (WindowStreamService.ResumeWithin). */
+        private const val RESUME_MS = 60_000L
+        private const val ANSWER_MS = 8_000L
         private const val TAP_MS = 220L
         private const val DOUBLE_TAP_MS = 280L
         private const val EXTRA_SESSION = "session"

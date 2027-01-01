@@ -7,6 +7,12 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is [Continuity.Streaming.AwayCover.Argument])
+        {
+            Continuity.Streaming.AwayCover.Run(Console.In, Console.Out);
+            return;
+        }
+
         // Must run first: handles Velopack install/uninstall/update hooks (which exit early) and
         // applies an update downloaded during the previous run. A no-op for the Store package
         // and development builds.
