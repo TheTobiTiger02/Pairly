@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Cast
@@ -82,7 +84,8 @@ object ChoicePrompt {
         val targetName: String,
         val targetIsPhone: Boolean,
         val options: List<HandoffChoice>,
-        val preselected: HandoffChoice,
+        /** Null when no option is a better guess than the others; the user then picks one before continuing. */
+        val preselected: HandoffChoice?,
         val answer: CompletableDeferred<HandoffChoice?>
     )
 
@@ -91,11 +94,14 @@ object ChoicePrompt {
 
     @Volatile var appVisible = false
 
-    /** Shows the sheet (bringing Continuity to the front if needed) and waits for the pick; null when dismissed. */
-    suspend fun ask(context: Context, activity: Activity, targetDeviceId: String, options: List<HandoffChoice>, remembered: HandoffChoice?): HandoffChoice? {
+    /**
+     * Shows the sheet (bringing Continuity to the front if needed) and waits for the pick; null when dismissed.
+     * [ranked] options come best first, so the first is suggested when nothing is remembered.
+     */
+    suspend fun ask(context: Context, activity: Activity, targetDeviceId: String, options: List<HandoffChoice>, remembered: HandoffChoice?, ranked: Boolean = true): HandoffChoice? {
         val targetIsPhone = targetDeviceId == Link.deviceId
         val targetName = if (targetIsPhone) context.tr(R.string.this_phone) else Link.peers.value.firstOrNull { it.deviceId == targetDeviceId }?.name ?: context.tr(R.string.paired_pc_fallback)
-        val preselected = options.firstOrNull { it.kind == remembered?.kind && it.appId == remembered.appId && it.url == remembered.url } ?: options.first()
+        val preselected = options.firstOrNull { it.kind == remembered?.kind && it.appId == remembered.appId && it.url == remembered.url } ?: options.first().takeIf { ranked }
         val answer = CompletableDeferred<HandoffChoice?>()
         requestFlow.value?.answer?.complete(null)
         requestFlow.value = Request(activity, targetName, targetIsPhone, options, preselected, answer)
@@ -120,19 +126,27 @@ object ChoicePrompt {
 fun ChoiceSheetHost() {
     val request by ChoicePrompt.request.collectAsStateWithLifecycle()
     val current = request ?: return
-    var selected by remember(current) { mutableStateOf(current.preselected) }
-    var remember by remember(current) { mutableStateOf(true) }
     ModalBottomSheet(onDismissRequest = { ChoicePrompt.answer(null) }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = Tokens.Space5).navigationBarsPadding()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ActivityArt(current.activity, 48.dp)
-                Spacer(Modifier.width(Tokens.Space3))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.choose_continue, current.activity.title), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (current.targetIsPhone) stringResource(R.string.choose_on_phone) else stringResource(R.string.choose_on_pc, current.targetName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+        ChoiceSheet(current, ChoicePrompt::answer)
+    }
+}
+
+@Composable
+internal fun ChoiceSheet(current: ChoicePrompt.Request, onAnswer: (HandoffChoice) -> Unit) {
+    var selected by remember(current) { mutableStateOf(current.preselected) }
+    var remember by remember(current) { mutableStateOf(current.preselected != null) }
+    Column(Modifier.padding(horizontal = Tokens.Space5).navigationBarsPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ActivityArt(current.activity, 48.dp)
+            Spacer(Modifier.width(Tokens.Space3))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.choose_continue, current.activity.title), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (current.targetIsPhone) stringResource(R.string.choose_on_phone) else stringResource(R.string.choose_on_pc, current.targetName), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(Tokens.Space3))
+        }
+        Spacer(Modifier.height(Tokens.Space3))
+        // Takes what is left, so the button below stays on the screen with any number of apps.
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             current.options.forEach { option ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -147,16 +161,16 @@ fun ChoiceSheetHost() {
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = Tokens.Space2)) {
-                Text(stringResource(R.string.choose_always, subjectName(LocalContext.current, current.activity)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Switch(checked = remember, onCheckedChange = { remember = it })
-            }
-            Button(onClick = { ChoicePrompt.answer(selected.copy(remember = remember)) }, modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Pairly.style.buttonColor, contentColor = Pairly.style.onButton)) {
-                Text(stringResource(R.string.continue_title), style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(Tokens.Space4))
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = Tokens.Space2)) {
+            Text(stringResource(R.string.choose_always, subjectName(LocalContext.current, current.activity)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(checked = remember, onCheckedChange = { remember = it })
+        }
+        Button(onClick = { selected?.let { onAnswer(it.copy(remember = remember)) } }, enabled = selected != null, modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Pairly.style.buttonColor, contentColor = Pairly.style.onButton)) {
+            Text(stringResource(R.string.continue_title), style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(Tokens.Space4))
     }
 }
 

@@ -179,7 +179,7 @@ object Documents {
         }.sortedBy { it.label.lowercase() }
         val subject = Activity("document:${document.id}", Link.hostId, ActivityKind.WindowStream, document.name,
             ActivityApp(context.tr(R.string.documents_kind, document.extension.uppercase()), "document"), Wire.time())
-        val picked = ChoicePrompt.ask(context, subject, Link.deviceId, choices, choices.firstOrNull { it.appId == usual }) ?: return null
+        val picked = ChoicePrompt.ask(context, subject, Link.deviceId, choices, choices.firstOrNull { it.appId == usual }, ranked = false) ?: return null
         if (picked.remember) options(context).edit().putString(kind, picked.appId).apply()
         return apps.firstOrNull { it.packageName == picked.appId }
     }
