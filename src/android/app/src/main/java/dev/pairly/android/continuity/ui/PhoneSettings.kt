@@ -73,7 +73,7 @@ fun OptionRow(key: String, title: Int, detail: Int? = null, enabled: Boolean = t
 
 /** Everything about continuing between the devices: the main switch, what goes along, and when to suggest it. */
 @Composable
-fun ContinueSettingsScreen(permissions: PermissionSnapshot, powerMode: Boolean, back: () -> Unit) {
+fun ContinueSettingsScreen(permissions: PermissionSnapshot, powerMode: Boolean, openUpSnap: () -> Unit = {}, back: () -> Unit) {
     val context = LocalContext.current
     val actions = LocalFeatureActions.current
     val state = rememberContinueState()
@@ -116,6 +116,7 @@ fun ContinueSettingsScreen(permissions: PermissionSnapshot, powerMode: Boolean, 
                 Group(R.string.continue_helps) {
                     OptionRow("hotspot", R.string.continue_hotspot, R.string.continue_hotspot_detail)
                     WakeRelaySetting()
+                    ListRow(stringResource(R.string.upsnap_title), subtitle = stringResource(R.string.upsnap_row_detail), onClick = openUpSnap)
                 }
             }
             if (hasEdgePanel(context)) item {

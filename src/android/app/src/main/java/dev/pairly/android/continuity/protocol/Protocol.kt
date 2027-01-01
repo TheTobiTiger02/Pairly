@@ -214,6 +214,8 @@ object PcControlActions {
     const val LOCK = "lock"
     const val SLEEP = "sleep"
     const val SHUTDOWN = "shutdown"
+    /** Only a PC that says whether it is [PcStatePayload.locked] knows this. */
+    const val RESTART = "restart"
     /** A key combination in [PcControlPayload.text], e.g. "Win+D". */
     const val KEYS = "keys"
     /** A web page ([PcControlPayload.text]) to open on the PC. */
@@ -229,7 +231,9 @@ data class PcStatePayload(
     val muted: Boolean? = null,
     val micMuted: Boolean? = null,
     /** The PC's sound plays on this device. */
-    val soundHere: Boolean? = null
+    val soundHere: Boolean? = null,
+    /** Null from PCs that don't say. */
+    val locked: Boolean? = null
 )
 
 @Serializable

@@ -263,6 +263,8 @@ class ConnectionSettings(context: Context) {
     fun forgetTrustedHost() {
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             dev.pairly.android.continuity.link.WakeRelay.forget(appContext)
+            dev.pairly.android.continuity.link.UpSnap.remove(appContext)
+            dev.pairly.android.continuity.remote.PcPower.forget(appContext)
             dev.pairly.android.continuity.options(appContext).edit().clear().apply()
         }
         preferences.edit()

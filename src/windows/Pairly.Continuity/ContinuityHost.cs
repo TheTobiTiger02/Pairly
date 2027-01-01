@@ -243,7 +243,7 @@ public sealed class ContinuityHost : IDisposable
             case MessageTypes.PcControl:
                 var action = msg.ReadRequired<PcControlPayload>().Action;
                 if (action == PcControlActions.State && Allows(id, Access.Audio)) break;
-                if (!Allows(id, action switch { "sound" => Access.Audio, "lock" or "sleep" or "shutdown" => Access.Power, _ => Access.Remote })) return;
+                if (!Allows(id, PcControlActions.Needs(action))) return;
                 break;
             case MessageTypes.DeviceSound:
                 if (!Allows(id, Access.Audio)) return;

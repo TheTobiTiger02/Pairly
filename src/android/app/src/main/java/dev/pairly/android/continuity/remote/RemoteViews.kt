@@ -28,7 +28,8 @@ internal object RemoteViews {
     @Serializable data class Reply(val requestId: String, val desktop: Boolean = false,
         val targets: List<Target> = emptyList(), val offer: StreamOffer? = null,
         val profile: String = "", val error: String? = null,
-        val pin: String? = null, val machine: String = "", val icons: Map<String, String>? = null)
+        val pin: String? = null, val machine: String = "", val icons: Map<String, String>? = null,
+        val locked: Boolean? = null, val screens: List<PcScreens.Wire>? = null, val windows: List<String> = emptyList())
     /** A small picture of one window; they follow the list one by one. */
     @Serializable data class Preview(val requestId: String, val key: String, val image: String)
 
@@ -101,6 +102,7 @@ internal object RemoteViews {
     }
 
     fun receive(reply: Reply) {
+        if (reply.screens != null) return PcScreens.receive(reply)
         val icons = reply.icons.orEmpty().mapNotNull { (app, image) -> decode(image)?.let { app to it } }.toMap()
         main.post {
             val activity = owner.get()?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -120,7 +122,7 @@ internal object RemoteViews {
                     pageFlow.update { it.copy(opening = null) }
                     activity.startActivity(StreamViewerActivity.intent(activity, offer.sessionId, Link.hostId, null,
                         width = offer.width, height = offer.height).putExtra("viewProfile", reply.profile).putExtra("viewTitle", offer.title))
-                    activity.finish()
+                    if (activity is PcWindowsActivity) activity.finish()
                 }
                 else -> pageFlow.update { it.copy(loading = false, desktop = reply.desktop, targets = reply.targets, icons = icons) }
             }

@@ -9,14 +9,15 @@ In **Continue → Settings** on Windows, grant only the features you want for ea
 | Goal | Windows permissions and settings | Where to start |
 | --- | --- | --- |
 | Hear phone audio on PC | Stream audio in either direction | Select the phone and choose **Audio only**, or use the headphone button on the mirror. Approve capture on Android. |
-| Hear PC sound on phone | Stream audio in either direction | Android **Continue → Remote → Play the PC’s sound here** |
-| Watch an open window | Control PC input, apps and media + Stream and control PC windows | Android **Continue → Remote → Desktop and apps** |
+| Hear PC sound on phone | Stream audio in either direction | Android **Remote → PC sound on this phone** |
+| Watch an open window | Control PC input, apps and media + Stream and control PC windows | Android **Remote → Windows** |
 | Launch an installed app | Also allow sharing activities and opening apps | Search the launcher. If the app opens slowly or uses a separate process, select its running window. |
-| Use the primary display | Control PC input, apps and media + Show full desktop | Choose **Desktop**. Use **⋯** to switch views. |
+| See and use a whole monitor | Control PC input, apps and media + Show full desktop | Android **Remote** shows the chosen monitor as a picture every two seconds (four away from home). Tap it to open it live, or pick another monitor below it. |
 | Hear a streamed app | Audio permission + **Stream window audio** | Set **Also play streamed apps on PC speakers** before opening the stream. |
 | Use a compatible video library | Watch recordings and edit player highlights | Start the compatible Windows player. Its title appears in Android **Continue** when it answers. |
-| Sign in from a locked PC | Offer Windows sign-in, PC control and the desired view grants | Select **Desktop and apps** on home Wi-Fi or Tailscale. |
-| Wake the PC | Wake PC and use wake relays | Tap **Wake and Connect** when offline. |
+| Sign in from a locked PC | Offer Windows sign-in, PC control and the desired view grants | Tap **Sign in** in Android **Remote** on home Wi-Fi or Tailscale. |
+| Turn the PC on | Wake PC and use wake relays. Nothing extra for UpSnap | Tap **Turn on and connect** in Android **Remote** or on Home. |
+| Restart or turn it off | Lock, sleep and shut down | Android **Remote**, below the media controls. |
 
 **Remote control is powerful.** A single-window view limits the picture sent to the phone. PC input and app-launch rights can affect other applications. Treat the phone as trusted for the whole Windows account. The PC must be awake and running Pairly. Secure desktop prompts, protected content and applications that block capture may be unavailable.
 
@@ -34,6 +35,14 @@ Use Tailscale on both devices and connect once while the PC advertises its Tails
 The optional **Pairly.Coordination** service discovers a directly reachable IPv4 address. It does not open ports, traverse arbitrary NAT, or relay media. No shared service URL ships with this preview. For a test deployment, run the ASP.NET service with a trusted HTTPS certificate and direct client connections. Set the Windows process environment variable `PAIRLY_COORDINATOR` to that HTTPS origin, restart Pairly and opt in per phone. The coordinator sees the public IP and a pairing-specific opaque lookup key. It keeps entries in memory for two minutes and refreshes every 40 seconds. Disable the grant while connected to clear the phone setting. Do not log request headers. Direct discovery still needs reachable Pairly transport and media endpoints. Prefer Tailscale on filtered networks.
 
 **Windows sign-in is experimental.** Use a Windows edition that supports hosting Remote Desktop with NLA enabled, a valid Remote Desktop certificate and the default listener. Pairly on Windows must already be running under the account you sign in to. The phone checks the certificate fingerprint supplied by the paired Windows host, then uses FreeRDP for Windows authentication. Use your Windows account password, not a local PIN. Signing in may disconnect the console. End the session from Remote. Never expose the Remote Desktop port to the internet. This flow has not been validated with a live Windows account or after a reboot.
+
+### Turning the PC on and off
+
+An [UpSnap](https://github.com/seriousm4x/UpSnap) server at home can turn the PC on from anywhere. Set it up in Android **Remote → ⋮ → Turn on with UpSnap**. Use its Tailscale address, and best an UpSnap user that may only see and power this PC. Plain `http` is accepted only for private addresses and Tailscale; anything else needs `https`. A private address such as `192.168.1.10` can belong to another device on someone else's Wi-Fi, which would then receive the login unencrypted. The Tailscale address can't. The phone finds the PC in UpSnap by its network card, so connect to the PC once first. Without UpSnap, the phone wakes the PC itself at home or asks a wake relay.
+
+Pairly on the PC starts with Windows sign-in. After a cold start the phone therefore shows **On, waiting for sign-in** until someone signs in at the PC.
+
+After **Turn off** the phone watches for ten minutes whether the PC comes back on by itself, and says so. It can see that through UpSnap, or when Pairly connects again.
 
 ## Native player
 
@@ -54,5 +63,5 @@ The Android native sign-in libraries target ARM64 and x86‑64. Rebuild with `ba
 1. Compare 20 mirror drags against a regular window on the same display. Record the worst and 95th-percentile delay. Aim for a difference within one refresh. Check mixed-DPI displays and fullscreen transitions.
 2. Switch between screen and audio ten times. Verify one audio stream, no video traffic in audio-only mode, denial recovery, mute restoration and behavior during calls and disconnects.
 3. Play a local recording, browser video and live app for ten minutes each on home Wi-Fi and mobile data. Measure stalls and the proportion of samples within 80 ms A/V sync. Throttle 12 → 3 → 1.5 → 12 Mbps and measure adaptation within five seconds and improvement within thirty.
-4. Test separate networks, blocked routes, coordinator outage, wake relay, lock, bad credentials, certificate rotation, cancellation, revocation, app switching and return to the console on a dedicated test account.
+4. Test separate networks, blocked routes, coordinator outage, UpSnap on a real server, wake relay, lock, bad credentials, certificate rotation, cancellation, revocation, app switching and return to the console on a dedicated test account.
 5. Check every player control against the Windows quick start guide. Verify a phone bookmark and timing edit in Windows after reopening, then compare the exported playlists. Full feature parity remains unverified.

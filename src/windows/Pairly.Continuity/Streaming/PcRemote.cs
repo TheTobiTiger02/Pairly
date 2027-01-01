@@ -118,6 +118,9 @@ public sealed class PcRemote
             case PcControlActions.Shutdown:
                 Process.Start(new ProcessStartInfo("shutdown.exe", "/s /t 5 /c \"Shut down from your phone with Pairly.\"") { CreateNoWindow = true });
                 break;
+            case PcControlActions.Restart:
+                Process.Start(new ProcessStartInfo("shutdown.exe", "/r /t 5 /c \"Restarted from your phone with Pairly.\"") { CreateNoWindow = true });
+                break;
         }
 
         if (control.Action != PcControlActions.State)
@@ -133,7 +136,7 @@ public sealed class PcRemote
         Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 
     public PcStatePayload State(string deviceId) =>
-        new(AppVolume.MasterLevel(), AppVolume.Muted(), AppVolume.Muted(microphone: true), _host.Sound.DeviceId == deviceId);
+        new(AppVolume.MasterLevel(), AppVolume.Muted(), AppVolume.Muted(microphone: true), _host.Sound.DeviceId == deviceId, PresenceMonitor.IsLocked());
 
     [DllImport("user32.dll")]
     private static extern bool LockWorkStation();

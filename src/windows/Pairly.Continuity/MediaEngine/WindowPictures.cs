@@ -73,13 +73,18 @@ public static class WindowPictures
     /// <summary>The main screen as a small JPEG.</summary>
     public static byte[]? Desktop(int maxWidth = 360, int maxHeight = 270)
     {
-        var width = GetSystemMetrics(0);
-        var height = GetSystemMetrics(1);
+        return Screen((0, 0, GetSystemMetrics(0), GetSystemMetrics(1)), maxWidth, maxHeight);
+    }
+
+    /// <summary>A part of the desktop, usually one monitor, as a small JPEG.</summary>
+    public static byte[]? Screen((int Left, int Top, int Width, int Height) bounds, int maxWidth, int maxHeight)
+    {
+        var (left, top, width, height) = bounds;
         if (width <= 0 || height <= 0) return null;
         try
         {
             using var full = new Bitmap(width, height, PixelFormat.Format32bppRgb);
-            using (var graphics = Graphics.FromImage(full)) graphics.CopyFromScreen(0, 0, 0, 0, full.Size);
+            using (var graphics = Graphics.FromImage(full)) graphics.CopyFromScreen(left, top, 0, 0, full.Size);
             return Shrink(full, new Rectangle(0, 0, width, height), maxWidth, maxHeight);
         }
         catch (Exception ex) when (IsPictureProblem(ex))

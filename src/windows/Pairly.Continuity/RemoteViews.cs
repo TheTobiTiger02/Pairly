@@ -14,7 +14,8 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
     private sealed record Choice(string Name, WindowInfo? Window, CatalogApp? App);
     private sealed record Menu(DateTimeOffset Until, Dictionary<string, Choice> Choices);
     // Previews is absent from older phones; only those that ask get icons and pictures.
-    private sealed record Request(string RequestId, string Target, bool Previews = false);
+    private sealed record Request(string RequestId, string Target, bool Previews = false, string[]? Have = null, string? Selected = null);
+    private sealed record Screen(string Key, int Width, int Height, string Id, string? Image);
     private const int MaxPreviews = 16;
     private readonly ConcurrentDictionary<string, Menu> _menus = new();
 
@@ -35,6 +36,41 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
             return valid.Length == 1 ? Convert.ToBase64String(valid[0].GetCertHash(HashAlgorithmName.SHA256)) : null;
         }
         finally { foreach (var cert in certs) cert.Dispose(); }
+    }
+
+    internal const string DesktopKey = "desktop";
+
+    /// <summary>The main screen is "desktop", as older phones call it; the others are "desktop:1", "desktop:2"…</summary>
+    internal static string ScreenKey(int index) => index == 0 ? DesktopKey : $"{DesktopKey}:{index}";
+
+    /// <summary>Which screen a key means; null for anything that isn't one.</summary>
+    internal static int? ScreenIndex(string key) =>
+        key == DesktopKey ? 0
+        : key.StartsWith(DesktopKey + ":", StringComparison.Ordinal) && int.TryParse(key.AsSpan(DesktopKey.Length + 1), System.Globalization.NumberStyles.None, null, out var index) && index is > 0 and < 16 ? index
+        : null;
+
+    /// <summary>"Budget 2027 - Excel" is Excel: programs put their own name last.</summary>
+    internal static string AppPart(string title)
+    {
+        var name = title.Split([" - ", " – ", " — "], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+        return name.Length <= 28 ? name : name[..27].TrimEnd() + "…";
+    }
+
+    /// <summary>
+    /// Still pictures of every monitor for the remote page, asked for again every few seconds while it
+    /// is open. A picture the phone already has is named but not sent, so an idle desktop costs nothing.
+    /// </summary>
+    private static Screen[] Screens(string? selected, string[]? have)
+    {
+        var known = have?.Take(16).ToHashSet(StringComparer.Ordinal) ?? [];
+        return DesktopWindows.Monitors().Take(8).Select((screen, index) =>
+        {
+            var key = ScreenKey(index);
+            var large = key == (selected ?? DesktopKey);
+            var picture = WindowPictures.Screen((screen.Left, screen.Top, screen.Width, screen.Height), large ? 960 : 320, large ? 960 : 320);
+            var id = picture is null ? "" : Convert.ToHexString(SHA256.HashData(picture).AsSpan(0, 8));
+            return new Screen(key, screen.Width, screen.Height, id, picture is null || known.Contains(id) ? null : Convert.ToBase64String(picture));
+        }).ToArray();
     }
 
     /// <summary>Follows the list with one small picture per open window, so the list itself appears at once.</summary>
@@ -67,6 +103,16 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
         Task Reply(string error) => host.SendAsync(id, "pc.views", new { requestId, error });
         try
         {
+            if (request.Target == "screens")
+            {
+                var locked = PresenceMonitor.IsLocked();
+                var screens = locked || !host.Allows(id, Access.Desktop) ? [] : await Task.Run(() => Screens(request.Selected, request.Have));
+                // A taste of what is open, for the row that leads to the whole list.
+                var open = locked || !host.Allows(id, Access.Stream) ? [] : DesktopWindows.OpenWindows().Select(item => AppPart(item.Title)).Where(name => name.Length > 0).Distinct().Take(4).ToArray();
+                await host.SendAsync(id, "pc.views", new { requestId, locked, screens, windows = open });
+                return;
+            }
+
             if (PresenceMonitor.IsLocked())
             {
                 if (request.Target == "list" && host.Allows(id, Access.SignIn) &&
@@ -110,9 +156,9 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
             if (!host.MediaChannels.IsOpen(id)) { await Reply("Media link unavailable. Retry when connected."); return; }
             StreamOffer offer;
             string profile;
-            if (request.Target == "desktop" && desktop)
+            if (desktop && ScreenIndex(request.Target) is { } screen)
             {
-                offer = host.WindowStreams.StartDesktop(id, requestId);
+                offer = host.WindowStreams.StartDesktop(id, requestId, screen);
                 profile = "desktop";
             }
             else if (windows && _menus.TryRemove(id, out var menu) && menu.Until > DateTimeOffset.UtcNow &&

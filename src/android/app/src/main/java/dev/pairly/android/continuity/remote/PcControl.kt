@@ -42,7 +42,7 @@ object PcControl {
 
     fun key(keyCode: Int) = input(ControlMessageCodec.key(ControlMessageCodec.KEY_DOWN, keyCode, 0, 0))
 
-    fun clear() { stateFlow.value = null; PcSound.reset() }
+    fun clear() { stateFlow.value = null; PcSound.reset(); PcScreens.clear() }
 
     fun onState(state: PcStatePayload) {
         stateFlow.value = state

@@ -86,6 +86,8 @@ object ContinuitySession {
         Link.pcFingerprint = pin
         Link.client = { json -> PairlyConnection.isConnected && PairlyConnection.send(ProtocolJson.envelope("continuity.v1", id, JSONObject(json))) }
         Link.sendRaw(Wire.encode("hello", id, buildJsonObject { put("handoff", enabled(ctx, "handoff")) }))
+        dev.pairly.android.continuity.link.UpSnap.onHost(ctx, host)
+        dev.pairly.android.continuity.remote.PcPower.onConnected(ctx.applicationContext)
     }
 
     fun refresh(ctx: Context) {
@@ -190,6 +192,7 @@ object ContinuitySession {
         val app = context ?: return
         context = null
         secret = ""
+        dev.pairly.android.continuity.remote.PcPower.onLost(app)
         dev.pairly.android.continuity.player.LibraryLink.clear()
         dev.pairly.android.continuity.remote.WindowsSession.disconnect()
         dev.pairly.android.continuity.remote.RemoteViews.clear()

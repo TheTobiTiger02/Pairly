@@ -67,4 +67,6 @@ A configured desktop advertises `continuityVersion = 1` in `session.ready`. Olde
 
 The existing SLK1 listener on 7819 accepts kind 6 on encrypted connections using a ticket for that device and generation. Header byte 1 selects video (0), audio (1), control (2), metadata (3) or keepalive (255). Existing record formats retain their default zero byte. HTTPS on 7818 serves `/continuity/files/{token}` for authorized offers. Shared-folder leases last ten minutes and local playback leases last six hours. Disconnect clears leases.
 
+`pc.control` carries `state`, sound and media actions, `lock`, `sleep`, `shutdown` and `restart`. `pc.state` answers with the volume and, from PCs that also know `restart` and `screens`, `locked`. `pc.view` with target `screens` (`selected`, `have`) is answered by `pc.views` with `locked`, a few program names in `windows`, and `screens`: per monitor its `key`, size, picture `id` and the picture, which is left out when its id is in `have`. Keys are `desktop` for the main monitor and `desktop:1`, `desktop:2` for the others; `pc.view` with a key as target streams that monitor.
+
 The browser endpoint is `ws://127.0.0.1:7816/continuity/browser`. It accepts extension origins only and requires a per-browser approval token. Optional Android wake relays use authenticated LAN requests on UDP 7840.
