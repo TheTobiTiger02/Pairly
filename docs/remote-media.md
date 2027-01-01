@@ -97,6 +97,22 @@ What was in the file before is kept for 30 days and can be restored on either si
 
 Which page you were on is not carried over. Unsaved changes in programs other than Office stay there.
 
+### Writing on a PDF
+
+On Android 12 and newer with current system updates a PDF opens in Pairly's own page, with pen, highlighter, eraser and undo. A pen writes and a finger scrolls; on a phone, or with the switch in the menu, a finger writes too. **Open in another app** is in the same menu, and another app can be made the usual one. The notes are normal PDF annotations, so every PDF program shows them.
+
+**Sending it from the PC** works in three ways:
+
+- **Ctrl+Alt+Right** (when shortcuts are on) sends the document in front. Without one it continues what is playing or open, as before.
+- **The button in the title bar** of a program that shows a PDF. It appears when Pairly is certain which file that is, a device is connected and the title bar has room. It is a small window of Pairly's that lies over the other one; nothing is put into that program. Its menu picks another device or hides the button there.
+- **Right-click a PDF, Send to phone or tablet** (under **Show more options** on Windows 11). Only in the version from GitHub.
+
+With several devices a small window asks where to, with the last one chosen. The first time, it also asks whether that device may change documents. If something keeps a document from going out, a notification says what.
+
+**Watching it on the PC:** about two seconds after the pen is lifted the change is on the PC, and a window shows it, also while Acrobat still has the old version open. It opens without taking the keyboard, stays on the same page and marks pages with changes. Closed, it stays closed for that sitting. **Done** on the device brings it to the front. **Open in …** opens the file in the usual PDF program. If that one still holds the old version, Pairly brings it forward and waits until you close the file there: it does not close it itself, because other files may be open in its tabs. Under **Continue**, **What each phone may do**, the window, the button and the menu entry can be turned off. Without the window, a notification tells about a change that waits.
+
+Each change sends the whole file, so large scans take longer. Writing on a signed PDF makes its signature invalid; Pairly asks first.
+
 ## Native player
 
 The PC owns the recordings, chat index, preview frames, bookmarks and progress. Pairly uses a same-user Windows named pipe and scoped HTTPS file tickets. It does not bundle personal recordings, chat or the Windows player. A supported player must be running. Give library access only to a phone you trust to read recordings, edit highlights, update playback and chat settings and request exports.

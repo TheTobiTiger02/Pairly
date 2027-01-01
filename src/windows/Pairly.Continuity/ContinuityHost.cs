@@ -33,7 +33,26 @@ public sealed class ContinuityOptions
     public bool PlayOnBoth { get; set; }
     public bool StreamAudio { get; set; }
     public AwayScreen AwayScreen { get; set; }
+
+    /// <summary>PDFs open in a window of Pairly's while a device writes on them.</summary>
+    public bool DocumentWindow { get; set; } = true;
+
+    /// <summary>A button on the window of a program that shows a PDF, except in these programs.</summary>
+    public bool DocumentButton { get; set; } = true;
+    public string[] NoButtonIn { get; set; } = [];
+
+    /// <summary>An entry for PDFs in the right-click menu of the Explorer.</summary>
+    public bool DocumentMenu { get; set; } = true;
+
+    /// <summary>The device a document went to last.</summary>
+    public string? LastDocumentDevice { get; set; }
+
+    /// <summary>Devices whose permission to change documents was asked for once.</summary>
+    public HashSet<string> DocumentsAsked { get; set; } = [];
 }
+
+/// <summary>What keeps a document from going to a device.</summary>
+public enum DocumentObstacle { None, Offline, NotSharedHere, NotSharedThere, OldApp }
 
 internal sealed class LookupHandler(ContinuityHost host) : HttpClientHandler
 {
@@ -75,6 +94,23 @@ public sealed class ContinuityHost : IDisposable
 
     /// <summary>Whether the app on that device knows documents.</summary>
     public bool SupportsDocuments(string id) => _documents.ContainsKey(id) && IsConnected(id);
+
+    public DocumentObstacle ObstacleTo(string id) =>
+        !_online.ContainsKey(id) ? DocumentObstacle.Offline
+        : !Allows(id, Access.Handoff) ? DocumentObstacle.NotSharedHere
+        : !_participation.GetValueOrDefault(id) ? DocumentObstacle.NotSharedThere
+        : !_documents.ContainsKey(id) ? DocumentObstacle.OldApp : DocumentObstacle.None;
+
+    /// <summary>True once per pairing: the first document asks whether the device may change it.</summary>
+    public bool AskAboutDocuments(string id) => !Allows(id, Access.Documents) && TrustOf(id) is { } key && !Options.DocumentsAsked.Contains(key);
+
+    public void DocumentsAnswered(string id, bool allow)
+    {
+        if (TrustOf(id) is not { } key) return;
+        Options.DocumentsAsked.Add(key);
+        if (allow) Grant(id, Granted(id) | Access.Documents); else Save();
+    }
+
     internal string? TrustOf(string id) => Devices.GetDevice(id) is { } phone ? GrantKey(phone.TrustKey) : null;
     public event Func<string, Envelope, Task>? MessageReceived;
     public event Action<string, bool>? DeviceConnectionChanged;
@@ -143,9 +179,11 @@ public sealed class ContinuityHost : IDisposable
         if (_online.TryGetValue(id, out var gen))
         {
             var participating = _participation.GetValueOrDefault(id);
+            var documents = _documents.ContainsKey(id);
             WindowStreams.Stop(id);
             Disconnect(id, gen);
             _participation[id] = participating;
+            if (documents) _documents[id] = true;
             Connect(id, gen);
         }
     }
@@ -171,10 +209,19 @@ public sealed class ContinuityHost : IDisposable
     private void Connect(string id, long gen)
     {
         _online[id] = gen;
-        _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new { grants = (int)Granted(id), documents = true, coordinator = Allows(id, Access.Discovery) ? Coordinator?.AbsoluteUri : null }));
+        SendAccess(id);
         if (Sharing(id)) DeviceConnectionChanged?.Invoke(id, true);
         if (Allows(id, Access.Wake)) PublishWake();
     }
+
+    private void SendAccess(string id) => _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new
+    {
+        grants = (int)Granted(id), documents = true, documentWindow = Documents?.Window?.Invoke() == true,
+        coordinator = Allows(id, Access.Discovery) ? Coordinator?.AbsoluteUri : null
+    }));
+
+    /// <summary>After something every device should know about this PC changed.</summary>
+    public void SendAccess() { foreach (var id in _online.Keys) SendAccess(id); }
 
     private void PublishWake()
     {

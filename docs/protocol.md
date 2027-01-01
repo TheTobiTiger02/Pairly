@@ -84,7 +84,9 @@ Both sides say that they take documents: the phone with `documents` in `device.i
 - `GET`: `X-Pairly-Have` (SHA-256 of the copy there) gives 304 when nothing changed. The reply has `X-Pairly-Hash`, `X-Pairly-Editable` and `X-Pairly-Waiting`. 410: the file is gone; 503: not connected.
 - `PUT`: `X-Pairly-Hash` of the content, `X-Pairly-Base` of the content it started from, and `X-Pairly-Mode` `ask`, `replace` or `copy`. The reply's `state` is `saved`, `waiting` (a program has the file open), `conflict` or `missing`; the last two change nothing.
 
-Session messages from the phone: `document.recent` (needs remote or desktop control; answered with `document.recents`, keys valid for that device only), `document.get {key or activity id, target}`, `document.open {id, target}`, `document.create {name}` and `document.restore {id, key}` (answered with `document.ticket`), `document.versions {id}` (answered with `document.version.list`). The PC sends `document.settled {id}` when a waiting change is in the file.
+Session messages from the phone: `document.recent` (needs remote or desktop control; answered with `document.recents`, keys valid for that device only), `document.get {key or activity id, target}`, `document.open {id, target}`, `document.create {name}` and `document.restore {id, key}` (answered with `document.ticket`), `document.versions {id}` (answered with `document.version.list`). The PC sends `document.settled {id}` when a waiting change is in the file, and `document.changed {id}` when a document has new content that this device did not send; a page that has it open fetches it.
+
+With `documentWindow: true` in `access` the PC shows PDFs in a window while a device writes on them. The device then may send every pause in writing, and `document.show {id}` when it is done, which only brings that window to the front. To a PC without it, and for other files, it sends `document.open`, which opens the usual program.
 
 ## Optional Continue extension
 

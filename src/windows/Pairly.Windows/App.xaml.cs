@@ -70,10 +70,14 @@ public partial class App : System.Windows.Application
             _ownsInstanceMutex = true;
         }
 
+        // "Send to phone or tablet" in the Explorer. Anything but an existing PDF is dropped.
+        var sending = e.Args is [DocumentMenu.Argument, ..];
+        var document = e.Args is [DocumentMenu.Argument, var path] ? DashboardActivation.Document(path) : null;
+        if (sending) (StartHidden, Pairly.Windows.MainWindow.DocumentToSend) = (true, document);
         var pipe = $"Pairly.Dashboard.{userIdentity}.{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
         if (!_ownsInstanceMutex)
         {
-            if (!startup && ScreenshotDirectory is null) DashboardActivation.Request(pipe);
+            if (!startup && ScreenshotDirectory is null && (!sending || document is not null)) DashboardActivation.Request(pipe, document);
             Shutdown();
             return;
         }
@@ -85,6 +89,10 @@ public partial class App : System.Windows.Application
                 // A manual launch can arrive before Loaded finishes starting the host.
                 StartHidden = false;
                 if (MainWindow is MainWindow dashboard && dashboard.IsLoaded) dashboard.ShowDashboard();
+            }), file => Dispatcher.BeginInvoke(() =>
+            {
+                if (MainWindow is MainWindow dashboard && dashboard.IsLoaded) _ = dashboard.SendFromExplorerAsync(file);
+                else Pairly.Windows.MainWindow.DocumentToSend = file;
             }), _activation.Token);
         }
 

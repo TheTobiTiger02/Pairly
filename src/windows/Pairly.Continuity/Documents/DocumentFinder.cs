@@ -20,6 +20,8 @@ public static partial class DocumentFinder
     {
         if (OfficeDocuments.Handles(window.ProcessName)) return OfficeDocuments.Find(window)?.Path;
         var named = Recent(200).Where(item => Names(window.Title, item.Path)).ToList();
+        if (window.ProcessName.StartsWith("Acro", StringComparison.OrdinalIgnoreCase))
+            named.AddRange(AcrobatRecent().Where(path => Names(window.Title, path) && !named.Any(item => item.Path.Equals(path, StringComparison.OrdinalIgnoreCase))).Select(path => new RecentDocument(path, DateTime.MinValue)));
         var started = Started(window.ProcessId);
         if (FromCommandLine(window.ProcessId) is { } given && Names(window.Title, given)) named.Add(new RecentDocument(given, started ?? DateTime.MaxValue));
         return Certain(named, path => FileUsers.Of(path).Contains(window.ProcessId),
@@ -64,6 +66,23 @@ public static partial class DocumentFinder
             .Select(item => new RecentDocument(Path.GetFullPath(item.Target!), item.LastWriteTimeUtc))
             .DistinctBy(item => item.Path, StringComparer.OrdinalIgnoreCase).ToArray();
     }
+
+    /// <summary>Acrobat's own list of recent files. It also has those that Windows does not list.</summary>
+    private static IEnumerable<string> AcrobatRecent()
+    {
+        foreach (var product in new[] { "Adobe Acrobat", "Acrobat Reader" })
+        {
+            using var list = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Adobe\{product}\DC\AVGeneral\cRecentFiles");
+            foreach (var entry in list?.GetSubKeyNames() ?? [])
+            {
+                using var file = list!.OpenSubKey(entry);
+                if (file?.GetValue("tDIText") is string text && FromAcrobat(text) is { } path && DocumentStore.IsDocument(path) && File.Exists(path)) yield return path;
+            }
+        }
+    }
+
+    /// <summary>"/C/Notes/Sheet 4.pdf" is how Acrobat writes C:\Notes\Sheet 4.pdf.</summary>
+    public static string? FromAcrobat(string text) => text is ['/', var drive, '/', ..] && char.IsAsciiLetter(drive) ? $"{drive}:{text[2..].Replace('/', '\\')}" : null;
 
     private static string? FromCommandLine(int processId) =>
         LocalFiles.SplitArguments(LocalFiles.CommandLine(processId)).Skip(1)

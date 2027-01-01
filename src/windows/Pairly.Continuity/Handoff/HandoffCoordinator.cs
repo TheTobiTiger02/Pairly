@@ -370,9 +370,9 @@ public sealed class HandoffCoordinator : IDisposable
     }
 
     /// <summary>Opens a document of this PC on a device.</summary>
-    public Task SendDocumentAsync(string targetDeviceId, ActivityDocument document) => SendActivityAsync(targetDeviceId,
+    public Task SendDocumentAsync(string targetDeviceId, ActivityDocument document, string? requestId = null) => SendActivityAsync(targetDeviceId,
         new Activity("document:" + document.Id, LocalDeviceId, ActivityKind.WindowStream, document.Name, new ActivityApp("Pairly", "pairly"), DateTimeOffset.UtcNow, Document: document),
-        choice: new HandoffChoice(ChoiceKinds.Document, "Open the file"));
+        choice: new HandoffChoice(ChoiceKinds.Document, "Open the file"), requestId: requestId);
 
     /// <summary>Hands over an activity that no source tracks, such as a link picked from a context menu.</summary>
     public async Task SendActivityAsync(string targetDeviceId, Activity activity, string mode = HandoffModes.Auto, HandoffChoice? choice = null, string? requestId = null)

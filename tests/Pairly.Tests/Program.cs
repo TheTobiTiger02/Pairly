@@ -121,12 +121,41 @@ static async Task DashboardActivation()
     using var stopping = new CancellationTokenSource(TimeSpan.FromSeconds(10));
     using var requests = new SemaphoreSlim(0);
     var name = $"Pairly.Test.{Guid.NewGuid():N}";
-    var listener = Pairly.Windows.DashboardActivation.ListenAsync(name, () => requests.Release(), stopping.Token);
+    var sent = new List<string>();
+    var listener = Pairly.Windows.DashboardActivation.ListenAsync(name, () => requests.Release(), path => { sent.Add(path); requests.Release(); }, stopping.Token);
     for (var i = 0; i < 3; i++)
     {
         Pairly.Windows.DashboardActivation.Request(name);
         await requests.WaitAsync(stopping.Token);
     }
+
+    // The right-click menu passes the path of a PDF on. Anything else is dropped, and the window goes on listening.
+    var pdf = Path.Combine(Path.GetTempPath(), $"Übung & Lösung {Guid.NewGuid():N}.pdf");
+    var text = Path.ChangeExtension(pdf, ".txt");
+    File.WriteAllText(pdf, "x");
+    File.WriteAllText(text, "x");
+    try
+    {
+        foreach (var wrong in new[] { text, pdf + ".exe", Path.GetFileName(pdf), Path.Combine(Path.GetTempPath(), "missing.pdf"), @"\\.\pipe\x.pdf", "", new string('a', 200_000) + ".pdf" })
+            Pairly.Windows.DashboardActivation.Request(name, wrong);
+        foreach (var bytes in new byte[][] { [9], [2], [2, 255, 255, 255, 255], [2, 50, 0, 0, 0, 65] })
+        {
+            using var client = new System.IO.Pipes.NamedPipeClientStream(".", name, System.IO.Pipes.PipeDirection.Out, System.IO.Pipes.PipeOptions.CurrentUserOnly);
+            await client.ConnectAsync(5000, stopping.Token);
+            client.Write(bytes);
+        }
+
+        Pairly.Windows.DashboardActivation.Request(name, pdf);
+        await requests.WaitAsync(stopping.Token);
+        AssertEqual(1, sent.Count);
+        AssertEqual(pdf, sent[0]);
+    }
+    finally
+    {
+        File.Delete(pdf);
+        File.Delete(text);
+    }
+
     stopping.Cancel();
     await listener;
 }

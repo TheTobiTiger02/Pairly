@@ -23,12 +23,16 @@ public partial class MainWindow
         {
             var right = new List<UIElement>();
             if (record.Versions.Count > 0) right.Add(VersionsButton(service, record));
-            right.Add(record.Pending is not null
-                ? MakeButton(Tr("Close and reopen", "Schließen und neu öffnen"), () => service.ShowAsync(record))
-                : MakeButton(Tr("Open", "Öffnen"), () => service.ShowAsync(record)));
+            if (DocumentService.CanShowLive(record) && runtime.Host.Options.DocumentWindow)
+                right.Add(MakeButton(Tr("Show", "Zeigen"), () => { ShowDocumentWindow(record, raise: true, done: true); return Task.CompletedTask; }));
+            else right.Add(MakeButton(record.Pending is null ? Tr("Open", "Öffnen") : ReopenText(record), () => service.ShowAsync(record)));
             ContinueRow(card, record.Name, DocumentState(record), [.. right]);
         }
     }
+
+    /// <summary>Pairly closes an Office file itself. A PDF program may have others in its tabs, so there it only asks.</summary>
+    private static string ReopenText(DocumentRecord record) => DocumentService.CanShowLive(record)
+        ? Tr("Open the new version", "Neue Version öffnen") : Tr("Close and reopen", "Schließen und neu öffnen");
 
     private string DocumentState(DocumentRecord record)
     {
@@ -39,7 +43,7 @@ public partial class MainWindow
             : Tr("Sent ", "Gesendet ") + record.UsedAt.LocalDateTime.ToString("g", LocalizationSource.Instance.Culture);
     }
 
-    private Button VersionsButton(DocumentService service, DocumentRecord record)
+    private ContextMenu VersionsMenu(DocumentService service, DocumentRecord record)
     {
         var menu = new ContextMenu();
         foreach (var version in record.Versions.OrderByDescending(item => item.At))
@@ -48,14 +52,20 @@ public partial class MainWindow
             item.Click += (_, _) =>
             {
                 var done = service.Store.Restore(record.Id, version);
-                ShowToast(done ? Tr("Restored. The version before it is kept too.", "Wiederhergestellt. Die Version davor bleibt ebenfalls erhalten.")
-                    : Tr("The file is open in a program. Close it first.", "Die Datei ist in einem Programm geöffnet. Schließe sie zuerst."), done);
+                var text = done ? Tr("Restored. The version before it is kept too.", "Wiederhergestellt. Die Version davor bleibt ebenfalls erhalten.")
+                    : Tr("The file is open in a program. Close it first.", "Die Datei ist in einem Programm geöffnet. Schließe sie zuerst.");
+                if (_documentWindows.TryGetValue(record.Id, out var window)) window.Say(text); else ShowToast(text, done);
             };
             menu.Items.Add(item);
         }
 
+        return menu;
+    }
+
+    private Button VersionsButton(DocumentService service, DocumentRecord record)
+    {
         var button = MakeButton(Tr("Older versions", "Ältere Versionen"), () => Task.CompletedTask, "SubtleButton");
-        button.Click += (_, _) => { menu.PlacementTarget = button; menu.IsOpen = true; };
+        button.Click += (_, _) => { var menu = VersionsMenu(service, record); menu.PlacementTarget = button; menu.IsOpen = true; };
         return button;
     }
 
@@ -65,7 +75,21 @@ public partial class MainWindow
         {
             case DocumentEvent.Waiting:
                 ShowPcNotification(record.Name, Tr("Changed on ", "Geändert auf ") + record.LastFrom + Tr(". It is open here, so the change waits until you close it.", ". Die Datei ist hier geöffnet, deshalb wartet die Änderung, bis du sie schließt."),
-                    ["continue"], Tr("Close and reopen", "Schließen und neu öffnen"), ["document", record.Id]);
+                    ["continue"], ReopenText(record), ["document", record.Id]);
+                break;
+            case DocumentEvent.Written:
+                if (_documentWindows.ContainsKey(record.Id) || !StaysClosed(record.Id)) ShowDocumentWindow(record, raise: false);
+                break;
+            case DocumentEvent.Show:
+                ShowDocumentWindow(record, raise: true, done: true);
+                break;
+            case DocumentEvent.CloseFirst:
+                TellAbout(record, PdfProgram.Name() is { } program
+                    ? Tr($"Close this file in {program}. The new version then opens by itself.", $"Schließe diese Datei in {program}. Die neue Version öffnet sich dann von selbst.")
+                    : Tr("Close this file in the program in front. The new version then opens by itself.", "Schließe diese Datei im Programm vorn. Die neue Version öffnet sich dann von selbst."));
+                break;
+            case DocumentEvent.GaveUp:
+                TellAbout(record, Tr("Still open in another program. The change goes in as soon as you close the file there.", "Noch in einem anderen Programm geöffnet. Die Änderung kommt hinein, sobald du die Datei dort schließt."));
                 break;
             case DocumentEvent.SavedBeside:
                 ShowPcNotification(record.Name, Tr("You changed it here too. Both versions are in the same folder.", "Du hast sie auch hier geändert. Beide Versionen liegen im selben Ordner."),
@@ -75,5 +99,12 @@ public partial class MainWindow
                 ShowPcNotification(record.Name, Tr("Changed here and on the other device. Nothing was overwritten; choose there which version to keep.", "Hier und auf dem anderen Gerät geändert. Nichts wurde überschrieben; wähle dort, welche Version bleibt."), ["continue"]);
                 break;
         }
+    }
+
+    /// <summary>The program in front covers the live window, so a notification says it too.</summary>
+    private void TellAbout(DocumentRecord record, string text)
+    {
+        if (_documentWindows.TryGetValue(record.Id, out var window)) window.Say(text, untilClosed: true);
+        ShowPcNotification(record.Name, text, ["continue"]);
     }
 }
