@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +85,8 @@ object Documents {
     private val recentFlow = MutableStateFlow<List<RecentDocument>?>(null)
     /** What was opened lately on the PC; null until it answered. */
     val recent: StateFlow<List<RecentDocument>?> = recentFlow.asStateFlow()
+    /** The document Pairly's own page shows. */
+    @Volatile var openPage: String? = null
     @Volatile private var shelf: DocumentShelf? = null
 
     fun shelf(context: Context): DocumentShelf = shelf ?: synchronized(this) {
@@ -96,10 +99,21 @@ object Documents {
     /** The connected PC takes part. Older versions don't say so. */
     fun supported(context: Context) = options(context).getBoolean("pc/${Link.hostId}", false)
 
+    /** The PC shows a document while it is written on, so every change is worth sending at once. */
+    fun live(context: Context) = options(context).getBoolean("live/${Link.hostId}", false)
+
+    /** Offered once, after a document had to be tapped open. */
+    fun offerDirectly(context: Context) = options(context).run { getBoolean("tapped", false) && !getBoolean("offered", false) }
+    fun offered(context: Context) = options(context).edit().putBoolean("offered", true).apply()
+
+    /** What a page saved has to arrive even when the page closes right after. */
+    fun launch(run: suspend CoroutineScope.() -> Unit) = scope.launch(Dispatchers.Main.immediate, CoroutineStart.UNDISPATCHED, run)
+
     fun onAccess(context: Context, payload: JsonObject) {
         recentFlow.value = null
         val on = payload["documents"]?.jsonPrimitive?.contentOrNull == "true"
-        options(context).edit().putBoolean("pc/${Link.hostId}", on).apply()
+        options(context).edit().putBoolean("pc/${Link.hostId}", on)
+            .putBoolean("live/${Link.hostId}", payload["documentWindow"]?.jsonPrimitive?.contentOrNull == "true").apply()
         if (on) onReady(context)
     }
 
@@ -122,10 +136,11 @@ object Documents {
         checks.put(id, scope.launch { delay(1_200); check(app, id) })?.cancel()
     }
 
-    private suspend fun check(context: Context, id: String) {
-        val before = shelf(context).find(id) ?: return
-        val after = runCatching { shelf(context).sync(id) }.getOrNull() ?: return
+    suspend fun check(context: Context, id: String): LocalDocument? = withContext(Dispatchers.IO) {
+        val before = shelf(context).find(id) ?: return@withContext null
+        val after = runCatching { shelf(context).sync(id) }.getOrNull() ?: return@withContext null
         if (after != before) DocumentNotice.show(context, after)
+        after
     }
 
     /** Opens what a device handed over. */
@@ -150,12 +165,23 @@ object Documents {
         }
     }
 
-    private suspend fun start(context: Context, document: LocalDocument, pickApp: Boolean = false): OpenResult {
-        val view = DocumentFiles.view(context, document)
-        val app = app(context, document, view, pickApp) ?: return OpenResult(HandoffStatus.Failed,
+    /** For a PDF that Pairly's own page can't show. */
+    fun openElsewhere(context: Context, document: LocalDocument, pickApp: Boolean) {
+        val app = context.applicationContext
+        scope.launch {
+            val result = start(app, document, pickApp, page = false)
+            if (result.status == HandoffStatus.Failed && result.detail != null) say(app, dev.pairly.android.continuity.ui.HandoffTexts.show(app, result.detail))
+        }
+    }
+
+    private suspend fun start(context: Context, document: LocalDocument, pickApp: Boolean = false, page: Boolean = PdfPage.supported(document.name)): OpenResult {
+        var view = DocumentFiles.view(context, document)
+        val app = app(context, document, view, pickApp, page) ?: return OpenResult(HandoffStatus.Failed,
             if (apps(context, view).isEmpty()) "No app on this phone opens this kind of file." else null)
-        view.component = app
+        if (app.packageName == context.packageName) view = PdfPage.intent(context, document)
+        else { view.component = app; withContext(Dispatchers.IO) { shelf(context).lend(document.id) } }
         val started = Launcher.start(context, view, document.name)
+        if (!started) options(context).edit().putBoolean("tapped", true).apply()
         DocumentNotice.show(context, document)
         return if (started) OpenResult(HandoffStatus.Opened, openedPackage = app.packageName) else OpenResult(HandoffStatus.Fallback, "Tap the notification to continue.")
     }
@@ -165,12 +191,15 @@ object Documents {
         .distinctBy { it.packageName }.map { ComponentName(it.packageName, it.name) }
 
     /** The app for this kind of file: asked for once, then remembered. */
-    private suspend fun app(context: Context, document: LocalDocument, view: Intent, ask: Boolean): ComponentName? {
-        val apps = apps(context, view)
-        val kind = "app/" + mime(document.name)
+    private suspend fun app(context: Context, document: LocalDocument, view: Intent, ask: Boolean, page: Boolean): ComponentName? {
+        val own = ComponentName(context, PdfEditorActivity::class.java)
+        val apps = apps(context, view) + if (page) listOf(own) else emptyList()
+        // Apps remembered for PDFs before Pairly had its own page were picked without that choice.
+        val kind = (if (page) "usual/" else "app/") + mime(document.name)
         val usual = options(context).getString(kind, null)
         if (!ask) {
             apps.firstOrNull { it.packageName == usual }?.let { return it }
+            if (page) return own
             if (apps.size < 2) return apps.firstOrNull()
         } else if (apps.isEmpty()) return null
         val packages = context.packageManager
@@ -191,7 +220,7 @@ object Documents {
             val now = runCatching { shelf(app).sync(document.id) }.getOrNull() ?: return@launch
             DocumentNotice.show(app, now)
             if (now.state != LocalDocument.State.Synced && now.state != LocalDocument.State.Waiting) return@launch say(app, status(app, now))
-            val sent = now.hostId == Link.hostId && Link.send("document.open", DocumentRequest(Wire.newId(), now.id, target = target ?: Link.hostId))
+            val sent = now.hostId == Link.hostId && Link.send(if (target == null && live(app)) "document.show" else "document.open", DocumentRequest(Wire.newId(), now.id, target = target ?: Link.hostId))
             say(app, app.tr(if (!sent) R.string.share_not_connected else if (target == null) R.string.share_link_opened else R.string.documents_sent_on))
             if (sent && now.state == LocalDocument.State.Synced) DocumentNotice.cancel(app, now)
         }
@@ -208,9 +237,21 @@ object Documents {
         }
     }
 
-    /** A changed copy an app shared: it becomes the document's new content. */
-    fun update(context: Context, document: LocalDocument, uri: Uri, done: () -> Unit) = copying(context, uri, done) { app, content ->
-        shelf(app).take(document.id, content)?.let { DocumentNotice.show(app, it); say(app, status(app, it)) }
+    /** A changed copy an app shared: it becomes the document's new content. [updated] hears how it went, or a short message says it. */
+    fun update(context: Context, document: LocalDocument, uri: Uri, done: () -> Unit, updated: ((LocalDocument?) -> Unit)? = null) = copying(context, uri, done) { app, content ->
+        val after = try { shelf(app).take(document.id, content) } catch (error: IOException) { if (updated == null) throw error else null }
+        after?.let { DocumentNotice.show(app, it); if (updated == null) say(app, status(app, it)) }
+        if (updated != null) withContext(Dispatchers.Main) { updated(after) }
+    }
+
+    /** Brings back what was there before an app shared its copy. */
+    fun undo(context: Context, id: String) {
+        val app = context.applicationContext
+        scope.launch {
+            val after = runCatching { shelf(app).undo(id) }.getOrNull()
+            after?.let { DocumentNotice.show(app, it) }
+            say(app, app.tr(if (after == null) R.string.documents_undo_late else R.string.documents_undone))
+        }
     }
 
     /** A document that starts here goes to the PC and opens there, or on [target]. */
@@ -255,7 +296,7 @@ object Documents {
         val app = context.applicationContext
         scope.launch {
             val done = ask<TicketPayload>("document.restore", DocumentRequest(Wire.newId(), document.id, key = version.key))?.document != null
-            if (done) runCatching { shelf(app).bring(document) }
+            if (done) runCatching { if (openPage == document.id) shelf(app).refresh(document.id) else shelf(app).bring(document) }
             say(app, app.tr(if (done) R.string.documents_restored else R.string.documents_restore_failed))
         }
     }
@@ -265,6 +306,8 @@ object Documents {
         if (message.type == "document.settled") payload["id"]?.jsonPrimitive?.contentOrNull?.let { id ->
             shelf(context).settled(id)
             shelf(context).find(id)?.let { DocumentNotice.show(context, it) }
+        } else if (message.type == "document.changed") payload["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it == openPage }?.let { id ->
+            scope.launch { shelf(context).refresh(id) }
         } else answers.remove(payload["requestId"]?.jsonPrimitive?.contentOrNull)?.complete(message)
     }
 

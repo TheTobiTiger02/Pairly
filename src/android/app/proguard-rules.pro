@@ -14,3 +14,9 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# PdfPageFragment finds the notes that are not saved yet by the type of this field.
+-keep,allowobfuscation class androidx.pdf.annotation.manager.PdfAnnotationsManager { *; }
+-keepclassmembers,allowobfuscation class androidx.pdf.ink.EditableDocumentViewModel {
+    androidx.pdf.annotation.manager.PdfAnnotationsManager *;
+}

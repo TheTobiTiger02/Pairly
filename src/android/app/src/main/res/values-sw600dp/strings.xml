@@ -92,4 +92,6 @@
     <string name="svc_removing">Removing this tablet from your PC…</string>
     <string name="svc_pc_forgot_us">Your PC removed this tablet. Pair again from the PC.</string>
     <string name="svc_unreachable">Couldn’t reach %1$s. Put your tablet on the same Wi-Fi as the PC and allow Pairly through the Windows firewall, then scan again.</string>
+    <string name="pdf_refused">Only on this tablet: the PC doesn’t allow changes</string>
+    <string name="pdf_direct_text">Documents you send from your PC can open right away while this tablet is in use. Android asks you to allow Pairly to display over other apps.</string>
 </resources>

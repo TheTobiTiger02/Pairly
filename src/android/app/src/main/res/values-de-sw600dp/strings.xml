@@ -92,4 +92,6 @@
     <string name="svc_removing">Entferne dieses Tablet von deinem PC …</string>
     <string name="svc_pc_forgot_us">Dein PC hat dieses Tablet entfernt. Kopple erneut über den PC.</string>
     <string name="svc_unreachable">%1$s ist nicht erreichbar. Verbinde dein Tablet mit demselben WLAN wie den PC und erlaube Pairly in der Windows-Firewall. Scanne dann erneut.</string>
+    <string name="pdf_refused">Nur auf diesem Tablet: Der PC erlaubt keine Änderungen</string>
+    <string name="pdf_direct_text">Dokumente vom PC können sich sofort öffnen, während du dieses Tablet benutzt. Android fragt dafür, ob Pairly über anderen Apps eingeblendet werden darf.</string>
 </resources>

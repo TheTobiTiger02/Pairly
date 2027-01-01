@@ -3,4 +3,8 @@
     <color name="link_accent">#4F5BE8</color>
     <color name="splash_background">#F4F5F7</color>
     <color name="system_bar_background">#F4F5F7</color>
+    <!-- Around the pages of a PDF, and what floats over them. -->
+    <color name="pdf_ground">#FFDFE1E7</color>
+    <color name="pdf_part">#FFF9F9FC</color>
+    <color name="pdf_on_part">#FF191C20</color>
 </resources>

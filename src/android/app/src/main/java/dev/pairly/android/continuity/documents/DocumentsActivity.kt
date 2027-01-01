@@ -150,7 +150,7 @@ fun DocumentRow(document: LocalDocument) {
 fun others(peers: List<PeerInfo>) = peers.filter { it.kind != "pc" && it.online && it.documents }
 
 @Composable
-private fun ChooseVersion(document: LocalDocument, onClose: () -> Unit) {
+internal fun ChooseVersion(document: LocalDocument, onClose: () -> Unit) {
     val context = LocalContext.current
     val gone = document.state == LocalDocument.State.Gone
     fun pick(how: Resolution) { onClose(); Documents.resolve(context, document, how) }
@@ -170,7 +170,7 @@ private fun ChooseVersion(document: LocalDocument, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Versions(document: LocalDocument, onClose: () -> Unit) {
+internal fun Versions(document: LocalDocument, onClose: () -> Unit) {
     val context = LocalContext.current
     var found by remember { mutableStateOf<List<DocumentVersion>?>(null) }
     var failed by remember { mutableStateOf(false) }

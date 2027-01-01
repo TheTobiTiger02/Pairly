@@ -27,7 +27,9 @@ data class LocalDocument(
     val state: State = State.Synced,
     val usedAt: Long = 0,
     /** When a change from here last reached the PC. */
-    val savedAt: Long = 0
+    val savedAt: Long = 0,
+    /** The content an app with a copy of its own, such as Samsung Notes, last got or gave. */
+    val lent: String? = null
 ) {
     @Serializable
     enum class State {
@@ -73,6 +75,8 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
     private val json = Json { ignoreUnknownKeys = true }
     private val index = File(folder, "index.json")
     private val locks = ConcurrentHashMap<String, Mutex>()
+    /** Held only while the working copy is exchanged, so that saving never waits for the network. */
+    private val files = ConcurrentHashMap<String, Mutex>()
     private val writers = ConcurrentHashMap<String, Int>()
     private val flow = MutableStateFlow(load())
     val documents: StateFlow<List<LocalDocument>> = flow.asStateFlow()
@@ -91,7 +95,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
             if (hasChange(document)) return@locked document
         }
         try {
-            fetch(document, keepWhileOpen = true)
+            fetch(document)
         } catch (error: IOException) {
             if (known == null || !file(known).exists()) {
                 if (known == null) drop(document.id)
@@ -106,7 +110,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
         val document = find(id) ?: return@locked null
         when {
             !hasChange(document) -> if (document.state == LocalDocument.State.Waiting || document.state == LocalDocument.State.Unsent)
-                try { fetch(document, keepWhileOpen = true) } catch (_: IOException) { document } else document
+                try { fetch(document) } catch (_: IOException) { document } else document
             document.state == LocalDocument.State.Conflict || document.state == LocalDocument.State.Gone -> document
             else -> send(document)
         }
@@ -116,20 +120,87 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
         val document = find(id) ?: return@locked null
         when (how) {
             Resolution.Mine -> send(document, "replace")
-            Resolution.Pc -> fetch(document, keepWhileOpen = false)
+            Resolution.Pc -> fetch(document, writing = Int.MAX_VALUE)
             Resolution.Both -> {
                 val sent = send(document, "copy")
                 // Saved beside the PC's file, so this one continues with what the PC has.
-                if (sent.state == LocalDocument.State.Synced) fetch(sent, keepWhileOpen = false) else sent
+                if (sent.state == LocalDocument.State.Synced) fetch(sent, writing = Int.MAX_VALUE) else sent
             }
         }
     }
 
-    /** A changed copy an app shared back takes the place of the working copy. */
+    /** A changed copy an app shared back takes the place of the working copy, which [undo] brings back. */
     suspend fun take(id: String, content: InputStream): LocalDocument? = locked(id) {
-        val document = find(id) ?: return@locked null
-        fill(document, content)
+        find(id) ?: return@locked null
+        val document = exchanging(id) {
+            val document = find(id) ?: return@exchanging null
+            val before = file(document)
+            if (before.exists()) before.copyTo(previous(id), overwrite = true) else previous(id).delete()
+            fill(document, content)
+            store(document.copy(lent = hash(before), usedAt = now()))
+        } ?: return@locked null
         if (hasChange(document)) send(document) else document
+    }
+
+    /** An app gets the document to work on a copy of its own. */
+    suspend fun lend(id: String) = exchanging(id) {
+        find(id)?.let { document -> file(document).takeIf { it.exists() }?.let { store(document.copy(lent = hash(it))) } }
+    }
+
+    /** What an app last shared is still what is here, and what was here before is kept. */
+    fun canUndo(id: String): Boolean = previous(id).exists() && find(id)?.let { it.lent != null && file(it).exists() && hash(file(it)) == it.lent } == true
+
+    /** Takes the last [take] back, here and on the PC. Null when something else has been saved since. */
+    suspend fun undo(id: String): LocalDocument? = locked(id) {
+        val document = exchanging(id) {
+            if (!canUndo(id)) return@exchanging null
+            val document = find(id) ?: return@exchanging null
+            replace(document) { previous(id).copyTo(it, overwrite = true) }
+            previous(id).delete()
+            // The app still has its copy with the changes: sharing it again is worth a question.
+            store(document.copy(lent = null))
+        } ?: return@locked null
+        if (hasChange(document)) send(document) else document
+    }
+
+    private fun previous(id: String) = File(folder, "before-$id")
+
+    /**
+     * The one document a shared file is certain to be the new state of: the same name, apart from
+     * the date some apps add, used lately, and nothing else has changed it since the app got it.
+     */
+    fun certain(name: String, hostId: String): LocalDocument? {
+        val kin = matching(name, documents.value.filter { it.hostId == hostId })
+        val document = kin.filter { sameName(name, it.name) }.singleOrNull() ?: return null
+        if (now() - document.usedAt > LATELY_MS || document.state == LocalDocument.State.Conflict || document.state == LocalDocument.State.Gone) return null
+        return document.takeIf { it.lent != null && file(it).exists() && hash(file(it)) == it.lent }
+    }
+
+    /**
+     * Pairly's own page saves: [content] takes the place of [mine], the state the page last read or
+     * saved. Returns at once; [sync] sends it. If something else took the place of [mine] meanwhile,
+     * the PC gets to see a change that started from [mine], so it asks instead of overwriting.
+     */
+    suspend fun put(id: String, content: File, mine: String): LocalDocument? {
+        val quick = exchanging(id) {
+            val document = find(id) ?: return@exchanging null
+            if (file(document).exists() && hash(file(document)) != mine) return@exchanging null
+            replace(document) { content.copyTo(it, overwrite = true) }
+            if (document.state == LocalDocument.State.Synced || document.state == LocalDocument.State.Waiting) store(document.copy(state = LocalDocument.State.Unsent)) else document
+        }
+        return quick ?: locked(id) {
+            exchanging(id) {
+                val document = find(id) ?: return@exchanging null
+                replace(document) { content.copyTo(it, overwrite = true) }
+                store(document.copy(base = mine, state = LocalDocument.State.Unsent))
+            }
+        }
+    }
+
+    /** Pairly's own page shows it and holds no unsaved change: the newest content may come in. */
+    suspend fun refresh(id: String): LocalDocument? = locked(id) {
+        val document = find(id) ?: return@locked null
+        if (hasChange(document)) document else try { fetch(document, writing = 1) } catch (_: IOException) { document }
     }
 
     /** A document that starts on this phone. */
@@ -152,7 +223,10 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
     fun closed(id: String) { writers.computeIfPresent(id) { _, count -> (count - 1).takeIf { it > 0 } } }
 
     /** Copies nobody opened for a while and that hold nothing the PC lacks. */
-    fun tidy() = flow.value.filter { it.state == LocalDocument.State.Synced && now() - it.usedAt > KEEP_MS && !hasChange(it) }.forEach { drop(it.id) }
+    fun tidy() {
+        folder.listFiles { file -> file.name.startsWith("before-") && now() - file.lastModified() > LATELY_MS }?.forEach { it.delete() }
+        flow.value.filter { it.state == LocalDocument.State.Synced && now() - it.usedAt > KEEP_MS && !hasChange(it) }.forEach { drop(it.id) }
+    }
 
     private suspend fun send(document: LocalDocument, mode: String = "ask"): LocalDocument {
         val copy = File(folder, "send-${document.id}")
@@ -170,7 +244,8 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
         } finally { copy.delete() }
     }
 
-    private suspend fun fetch(document: LocalDocument, keepWhileOpen: Boolean): LocalDocument {
+    /** With more than [writing] apps writing into the old copy it stays: they would lose what they save next. */
+    private suspend fun fetch(document: LocalDocument, writing: Int = 0): LocalDocument {
         val incoming = File(folder, "get-${document.id}")
         try {
             val have = file(document).takeIf { it.exists() }?.let(::hash).orEmpty()
@@ -182,10 +257,13 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
             val state = if (fetched.waiting) LocalDocument.State.Waiting else LocalDocument.State.Synced
             if (fetched is DocumentRemote.Fetched.New) {
                 if (hash(incoming) != fetched.hash) throw IOException("The file didn't arrive completely.")
-                // An app that still writes into the old copy would lose what it saves next.
-                if (keepWhileOpen && writers.containsKey(document.id)) return document
-                replace(document) { target -> incoming.copyTo(target, overwrite = true) }
-                return store(document.copy(base = fetched.hash, state = state, editable = fetched.editable))
+                if ((writers[document.id] ?: 0) > writing) return document
+                return exchanging(document.id) {
+                    // Saved here while the other one was on its way.
+                    if (file(document).takeIf { it.exists() }?.let(::hash).orEmpty() != have) return@exchanging document
+                    replace(document) { target -> incoming.copyTo(target, overwrite = true) }
+                    store(document.copy(base = fetched.hash, state = state, editable = fetched.editable))
+                }
             }
             return store(document.copy(base = have, state = state, editable = fetched.editable))
         } finally { incoming.delete() }
@@ -206,6 +284,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
         } finally { beside.delete() }
     }
 
+    private suspend fun <T> exchanging(id: String, run: suspend () -> T): T = files.getOrPut(id) { Mutex() }.withLock { run() }
     private suspend fun <T> locked(id: String, run: suspend () -> T): T = locks.getOrPut(id) { Mutex() }.withLock { run() }
 
     @Synchronized private fun store(document: LocalDocument): LocalDocument {
@@ -217,7 +296,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
     @Synchronized private fun drop(id: String) {
         flow.value = flow.value.filter { it.id != id }
         save()
-        if (ID.matches(id)) File(folder, id).deleteRecursively()
+        if (ID.matches(id)) { File(folder, id).deleteRecursively(); previous(id).delete() }
     }
 
     private fun save() {
@@ -231,6 +310,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
 
     companion object {
         private val ID = Regex("[0-9a-f]{32}")
+        private const val LATELY_MS = 24L * 60 * 60 * 1000
         private const val KEEP_MS = 30L * 24 * 60 * 60 * 1000
         private val EXTENSIONS = setOf("pdf", "doc", "docx", "rtf", "odt", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "txt", "md",
             "png", "jpg", "jpeg", "webp", "heic", "tif", "tiff")
@@ -277,6 +357,12 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
                     else -> null
                 }
             }.sortedWith(compareBy({ it.first }, { -it.second.name.length })).map { it.second }
+        }
+
+        /** Samsung Notes shares "Sheet 4.pdf" as "Sheet 4_270101_143205.pdf". */
+        fun sameName(shared: String, known: String): Boolean {
+            fun bare(name: String) = name.substringBeforeLast('.').lowercase().replace('_', ' ').trim()
+            return bare(shared) == bare(known) || bare(shared.replace(Regex("_\\d{6}_\\d{6}(?=\\.[^.]*$)"), "")) == bare(known)
         }
 
         private fun plain(name: String) = name.substringBeforeLast('.').lowercase().replace('_', ' ')

@@ -36,6 +36,8 @@ androidComponents.onVariants { variant ->
 android {
     namespace = "dev.pairly.android"
     compileSdk = 36
+    // For androidx.pdf; the PDF page itself checks at runtime whether the phone has what it needs.
+    compileSdkExtension = 19
 
     defaultConfig {
         applicationId = "dev.pairly.android"
@@ -141,6 +143,12 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // The scanner pulls in Fragment 1.0; Activity Result APIs need 1.3+ (release lint enforces it).
     implementation("androidx.fragment:fragment-ktx:1.8.5")
+    // The PDF page. PdfInk and PdfPageFragment use parts that may change between versions: raise it only with a test on a device.
+    implementation("androidx.pdf:pdf-ink:1.0.0-beta01")
+    implementation("androidx.pdf:pdf-viewer-fragment:1.0.0-beta01")
+    implementation("androidx.pdf:pdf-viewer:1.0.0-beta01")
+    implementation("androidx.pdf:pdf-core:1.0.0-beta01")
+    implementation("com.google.android.material:material:1.13.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.7.8")

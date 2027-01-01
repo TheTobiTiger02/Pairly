@@ -16,7 +16,17 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
@@ -123,6 +133,27 @@ class ShareRelayActivity : ComponentActivity() {
         val known = DocumentShelf.matching(name, Documents.shelf(this).documents.value.filter { it.hostId == Link.hostId })
         // A picture goes to the PC's clipboard, as always, unless it belongs to a document.
         if (known.isEmpty() && (!Link.isReady || Documents.mime(name).startsWith("image/"))) return false
+        lifecycleScope.launch {
+            val certain = withContext(Dispatchers.IO) { runCatching { Documents.shelf(this@ShareRelayActivity).certain(name, Link.hostId) }.getOrNull() }
+            if (certain != null) updateDocument(certain, uri) else chooseForDocument(name, known, uri)
+        }
+        return true
+    }
+
+    /** No question needed: it goes to the PC at once, with a way back. */
+    private fun updateDocument(document: LocalDocument, uri: Uri) {
+        val prefs = UiPreferences.get(this).current
+        var after by mutableStateOf<LocalDocument?>(null)
+        var failed by mutableStateOf(false)
+        setContent {
+            PairlyTheme(prefs.themeMode, prefs.accent) {
+                UpdatedSheet(document.name, after, failed, onUndo = { Documents.undo(this, document.id); finish() }, onClose = ::finish)
+            }
+        }
+        Documents.update(this, document, uri, done = {}) { if (it == null) failed = true else after = it }
+    }
+
+    private fun chooseForDocument(name: String, known: List<LocalDocument>, uri: Uri) {
         val prefs = UiPreferences.get(this).current
         setContent {
             PairlyTheme(prefs.themeMode, prefs.accent) {
@@ -133,7 +164,6 @@ class ShareRelayActivity : ComponentActivity() {
                     onClose = ::finish)
             }
         }
-        return true
     }
 
     private fun showTransfers() {
@@ -248,6 +278,38 @@ private fun DocumentSheet(name: String, known: List<LocalDocument>, onUpdate: (L
                 }
             }
             ListRow(stringResource(R.string.documents_save_pc), icon = Icons.Rounded.SaveAlt, onClick = { once(onSave) })
+        }
+    }
+}
+
+/** Says that the document is up to date on the PC, and closes by itself when there is nothing to decide. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UpdatedSheet(name: String, after: LocalDocument?, failed: Boolean, onUndo: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val arrived = after?.state == LocalDocument.State.Synced || after?.state == LocalDocument.State.Waiting
+    LaunchedEffect(arrived) {
+        if (!arrived) return@LaunchedEffect
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        delay(if (Build.VERSION.SDK_INT >= 29) manager.getRecommendedTimeoutMillis(5_000, AccessibilityManager.FLAG_CONTENT_CONTROLS or AccessibilityManager.FLAG_CONTENT_TEXT).toLong() else 5_000)
+        onClose()
+    }
+    // Closing it while the file is being read must not take Pairly's right to read it.
+    ModalBottomSheet(onDismissRequest = { if (after != null || failed) onClose() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl).navigationBarsPadding().padding(bottom = Space.l), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    when {
+                        failed -> stringResource(R.string.share_failed)
+                        after == null -> stringResource(R.string.documents_updating)
+                        after.state == LocalDocument.State.Synced -> stringResource(R.string.documents_updated)
+                        else -> Documents.status(context, after)
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (after != null) TextButton(onUndo) { Text(stringResource(R.string.pdf_undo)) }
         }
     }
 }
