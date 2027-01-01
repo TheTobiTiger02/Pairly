@@ -112,6 +112,10 @@ Without the Store values, releases still publish the APK and the installer on Gi
 
 After an update, both apps show the release's **What's new** section once.
 
+## Signed test builds
+
+**Actions → Signed test build → Run workflow** signs `Pairly.apk` from `main` with the release key, without publishing a release. It installs over the released app, so a version can be tried on a real phone first. Choose a version above the latest release and below the next one. The APK stays with the run for 7 days; the repository is public, so anyone signed in to GitHub can download it.
+
 ## Local builds
 
 On Windows, with the signing key from step 1, the [Android SDK](https://developer.android.com/studio) and the Windows SDK installed:
