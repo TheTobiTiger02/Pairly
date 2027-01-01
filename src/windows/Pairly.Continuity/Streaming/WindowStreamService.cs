@@ -289,7 +289,7 @@ public sealed class WindowStreamService : IDisposable
     private static (int Left, int Top, int Width, int Height) ViewBounds(IntPtr window, int monitor)
     {
         if (window != IntPtr.Zero) return DesktopWindows.Bounds(window);
-        if (monitor == AllMonitors) return DesktopCapture.Around(DesktopWindows.Monitors().Select(item => (item.Left, item.Top, item.Width, item.Height)));
+        if (monitor == AllMonitors) return FrameMap.Around(DesktopWindows.Monitors().Select(item => (item.Left, item.Top, item.Width, item.Height)));
         var (_, left, top, width, height) = MonitorAt(monitor);
         return (left, top, width, height);
     }
@@ -354,21 +354,6 @@ public sealed class WindowStreamService : IDisposable
         var s = Math.Max(64, (int)(shortEdge * scale) & ~1);
         var l = Math.Max(64, (int)(longEdge * scale) & ~1);
         return landscape ? (l, s) : (s, l);
-    }
-
-    /// <summary>
-    /// Maps a point in the video frame to the screen. The window sits letterboxed inside the frame
-    /// with the shape of <paramref name="content"/>; <paramref name="window"/> is where it is now.
-    /// </summary>
-    public static (int X, int Y) FrameToScreen(int x, int y, int frameWidth, int frameHeight,
-        (int Width, int Height) content, (int Left, int Top, int Width, int Height) window)
-    {
-        var scale = Math.Min((double)frameWidth / content.Width, (double)frameHeight / content.Height);
-        var fitWidth = content.Width * scale;
-        var fitHeight = content.Height * scale;
-        var fx = Math.Clamp((x - (frameWidth - fitWidth) / 2) / fitWidth, 0, 1);
-        var fy = Math.Clamp((y - (frameHeight - fitHeight) / 2) / fitHeight, 0, 1);
-        return ((int)Math.Round(window.Left + fx * (window.Width - 1)), (int)Math.Round(window.Top + fy * (window.Height - 1)));
     }
 
     private Gpu SharedGpu()
@@ -446,6 +431,8 @@ public sealed class WindowStreamService : IDisposable
         private bool Desktop => window == IntPtr.Zero;
         private bool _mutedDesktop;
         private (int Width, int Height) _content = (width, height);
+        private Within _reach;
+        private TimeSpan _reachSaid;
         private byte[]? _savedPlacement;
         private bool _keyframeSent;
         private volatile bool _hidden;
@@ -790,9 +777,21 @@ public sealed class WindowStreamService : IDisposable
             }
         }
 
+        /// <summary>Where the phone's clicks don't arrive, and why, so that it can go through Pairly Remote.</summary>
+        private void TellReach()
+        {
+            if (!Desktop || Environment.IsPrivilegedProcess || Volatile.Read(ref _stopped) != 0) return;
+            var now = AwayCover.Reach();
+            // Said again now and then: a viewer that is still opening misses the first.
+            if (now == _reach && (now == Within.Reach || _clock.Elapsed - _reachSaid < TimeSpan.FromSeconds(1))) return;
+            (_reach, _reachSaid) = (now, _clock.Elapsed);
+            SendMeta(new { type = "reach", session = SessionId, reach = now switch { Within.Administrator => "admin", Within.Question => "prompt", Within.LockScreen => "locked", _ => "" } });
+        }
+
         private void RepeatLastFrame()
         {
             AdaptBitrate();
+            TellReach();
             var now = _clock.Elapsed;
             var interval = now < TimeSpan.FromSeconds(2) ? TimeSpan.FromMilliseconds(100) : TimeSpan.FromMilliseconds(500);
             if (_lastNv12 is not { } nv12 || _pipeline is not { } pipeline || now - _lastFrame < interval
@@ -864,7 +863,7 @@ public sealed class WindowStreamService : IDisposable
             }
             var bounds = ViewBounds(window, monitor);
             (int X, int Y) ToScreen(int x, int y, int frameWidth, int frameHeight) =>
-                FrameToScreen(x, y, frameWidth <= 0 ? _width : frameWidth, frameHeight <= 0 ? _height : frameHeight, _content, bounds);
+                FrameMap.ToScreen(x, y, frameWidth <= 0 ? _width : frameWidth, frameHeight <= 0 ? _height : frameHeight, _content, bounds);
 
             switch (message)
             {

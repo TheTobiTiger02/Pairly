@@ -13,6 +13,19 @@ internal sealed class RealWindows : IWindows
 
     public void TurnOff(bool restart) => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"),
         (restart ? "/r" : "/s") + " /t 3 /c \"Asked for by your phone with Pairly.\"") { CreateNoWindow = true, UseShellExecute = false })?.Dispose();
+
+    public void StartPairly(string sid) => _ = Task.Run(async () =>
+    {
+        for (var i = 0; i < 240; i++, await Task.Delay(250))
+        {
+            var session = Native.ConsoleSession;
+            if (Native.StateOf(session) != PcState.Unlocked) continue;
+            // The sign-in is over a little before the user's desktop is there.
+            if (Native.ConsoleUser?.Sid != sid || Process.GetProcessesByName("explorer").All(process => { using (process) return process.SessionId != session; })) continue;
+            Sessions.StartPairly(session, sid);
+            return;
+        }
+    });
 }
 
 internal static unsafe partial class Native

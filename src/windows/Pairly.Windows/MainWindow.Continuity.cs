@@ -426,7 +426,7 @@ public partial class MainWindow
         var (installed, offered) = (RemoteHelper.Installed is not null, RemoteHelper.Bundled is not null);
         Button Helper(string text, Func<Task> act, string style = "SecondaryButton") => MakeButton(text, async () => { await act(); RenderContinue(); }, style);
         var unlock = ContinueCard(Tr("Unlock this PC from the phone", "Diesen PC vom Handy entsperren"));
-        ContinueRow(unlock, Tr("With your fingerprint, also right after turning it on", "Mit deinem Fingerabdruck, auch gleich nach dem Einschalten"),
+        ContinueRow(unlock, Tr("With your fingerprint, also right after turning it on. Includes questions for administrator rights.", "Mit deinem Fingerabdruck, auch gleich nach dem Einschalten. Auch für Fragen nach Administratorrechten."),
             RemoteHelper.IsOutdated ? Tr("This version of Pairly brings an update for it.", "Diese Pairly-Version bringt ein Update dafür mit.")
                 : installed ? Tr("On. Windows asks for your permission before it shows the phones.", "An. Windows fragt um Erlaubnis, bevor es die Handys zeigt.")
                 : offered ? Tr("Off. Installs a Windows service that runs before you sign in. Windows asks for your permission.", "Aus. Installiert einen Windows-Dienst, der schon vor der Anmeldung läuft. Windows fragt um Erlaubnis.")

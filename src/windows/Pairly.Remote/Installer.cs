@@ -54,7 +54,7 @@ internal static class Installer
             var command = $"\"{Program}\" service";
             if (IsInstalled) Run("sc.exe", 0, "config", Service, "binPath=", command, "start=", "auto");
             else Run("sc.exe", 0, "create", Service, "binPath=", command, "start=", "auto", "DisplayName=", "Pairly Remote");
-            Run("sc.exe", 0, "description", Service, "Lets your paired phone unlock, restart and turn off this PC.");
+            Run("sc.exe", 0, "description", Service, "Lets your paired phone unlock and control this PC, restart it and turn it off.");
             Run("sc.exe", 0, "failure", Service, "reset=", "86400", "actions=", "restart/5000/restart/30000/restart/60000");
             RemoveRule();
             Run("netsh.exe", 0, "advfirewall", "firewall", "add", "rule", $"name={Rule}", "dir=in", "action=allow", "protocol=TCP", $"localport={Store.Port}",

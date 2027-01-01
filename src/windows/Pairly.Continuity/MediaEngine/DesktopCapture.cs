@@ -36,7 +36,7 @@ public sealed class DesktopCapture : IPictureSource
     public DesktopCapture(Gpu gpu, IReadOnlyList<(IntPtr Monitor, int Left, int Top, int Width, int Height)> monitors)
     {
         _gpu = gpu;
-        var (left, top, width, height) = Around(monitors.Select(item => (item.Left, item.Top, item.Width, item.Height)));
+        var (left, top, width, height) = FrameMap.Around(monitors.Select(item => (item.Left, item.Top, item.Width, item.Height)));
         (_width, _height) = (width, height);
         _whole = gpu.Device.CreateTexture2D(new Texture2DDescription
         {
@@ -64,14 +64,6 @@ public sealed class DesktopCapture : IPictureSource
     public event Action<ID3D11Texture2D, int, int>? FrameArrived;
     public event Action? Closed;
     public event Action<Exception>? FrameFailed;
-
-    /// <summary>The smallest box around all of them.</summary>
-    public static (int Left, int Top, int Width, int Height) Around(IEnumerable<(int Left, int Top, int Width, int Height)> boxes)
-    {
-        var all = boxes.ToArray();
-        var (left, top) = (all.Min(box => box.Left), all.Min(box => box.Top));
-        return (left, top, all.Max(box => box.Left + box.Width) - left, all.Max(box => box.Top + box.Height) - top);
-    }
 
     public void Start() => _parts.ForEach(part => part.Start());
 

@@ -108,20 +108,23 @@ object PcUnlock {
         else @Suppress("DEPRECATION") (it.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS)
     }
 
-    private suspend fun open(activity: Activity, wrapped: ByteArray, detail: Int): ByteArray {
+    /** What shows Pairly Remote that the owner of this phone is there. Works once. */
+    internal suspend fun key(activity: Activity, title: Int, detail: Int): ByteArray = open(activity, PcHelper.look(activity).wrappedKey, detail, title)
+
+    private suspend fun open(activity: Activity, wrapped: ByteArray, detail: Int, title: Int = R.string.unlock_prompt_title): ByteArray {
         if (Build.VERSION.SDK_INT < 29) throw NoFingerprint(activity.tr(R.string.unlock_no_fingerprint))
-        val cipher = prompt(activity, PcHelper.cipher(activity), detail)
+        val cipher = prompt(activity, PcHelper.cipher(activity), title, detail)
         return withContext(Dispatchers.Default) { cipher.doFinal(wrapped) }
     }
 
     @RequiresApi(29)
-    private suspend fun prompt(activity: Activity, cipher: Cipher, detail: Int): Cipher {
+    private suspend fun prompt(activity: Activity, cipher: Cipher, title: Int, detail: Int): Cipher {
         val result = suspendCancellableCoroutine<Result<Cipher>> { waiting ->
             val stop = CancellationSignal()
             waiting.invokeOnCancellation { stop.cancel() }
             fun done(result: Result<Cipher>) { if (waiting.isActive) waiting.resume(result) }
             val executor = activity.mainExecutor
-            BiometricPrompt.Builder(activity).setTitle(activity.tr(R.string.unlock_prompt_title)).setSubtitle(activity.tr(detail))
+            BiometricPrompt.Builder(activity).setTitle(activity.tr(title)).setSubtitle(activity.tr(detail))
                 .setNegativeButton(activity.tr(R.string.action_cancel), executor) { _, _ -> done(Result.failure(NoFingerprint(null))) }
                 .setConfirmationRequired(false)
                 .apply { if (Build.VERSION.SDK_INT >= 30) setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG) }
@@ -137,7 +140,7 @@ object PcUnlock {
         return result.getOrThrow()
     }
 
-    private fun reason(context: Context, problem: Exception): String? = when (problem) {
+    internal fun reason(context: Context, problem: Exception): String? = when (problem) {
         is NoFingerprint -> problem.said
         is KeyPermanentlyInvalidatedException -> context.tr(R.string.unlock_new_fingerprints)
         is PcHelper.Failure -> context.tr(when (problem.problem) {

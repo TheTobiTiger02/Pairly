@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace Pairly.Remote;
@@ -13,6 +15,8 @@ internal interface IWindows
     /// <summary>0 when Windows accepts the password, else its error.</summary>
     int CheckPassword(string user, ReadOnlySpan<byte> password);
     void TurnOff(bool restart);
+    /// <summary>Starts Pairly as soon as this user is signed in.</summary>
+    void StartPairly(string sid);
 }
 
 internal interface ISignInScreen
@@ -36,6 +40,7 @@ internal static class Api
     public static void Map(WebApplication app)
     {
         var log = app.Logger;
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10), KeepAliveTimeout = TimeSpan.FromSeconds(20) });
         app.Use(async (http, next) =>
         {
             var guard = http.RequestServices.GetRequiredService<Guard>();
@@ -95,7 +100,8 @@ internal static class Api
                 password = key is null ? null : vault.Open(phone.Id, key);
                 if (password is null) { guard.Failed(from); return Answer(Outcome.Key); }
                 guard.Passed(from);
-                if (windows.State == PcState.Unlocked) return Answer(Outcome.Already);
+                var before = windows.State;
+                if (before == PcState.Unlocked) return Answer(Outcome.Already);
                 // Asked first, because the sign-in screen would show an error that someone has to click away.
                 if (windows.CheckPassword(phone.User, password) is not 0 and var error)
                 {
@@ -107,6 +113,7 @@ internal static class Api
                 using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
                 var outcome = await screen.SignInAsync(phone.Sid, password, limit.Token);
                 log.LogInformation("{Phone} asked to unlock this PC: {Outcome}.", phone.Name, outcome);
+                if (outcome == Outcome.Done && before == PcState.SignIn) windows.StartPairly(phone.Sid);
                 return Answer(outcome);
             }
             finally
@@ -115,6 +122,43 @@ internal static class Api
                 if (password is not null) CryptographicOperations.ZeroMemory(password);
                 OneAtATime.Release();
             }
+        });
+
+        app.Map("/v1/control", async (HttpContext http, Vault vault, Guard guard, Control control) =>
+        {
+            if (!http.WebSockets.IsWebSocketRequest) { http.Response.StatusCode = StatusCodes.Status400BadRequest; return; }
+            var phone = (Phone)http.Items["phone"]!;
+            var from = http.Connection.RemoteIpAddress ?? IPAddress.None;
+            using var socket = await http.WebSockets.AcceptWebSocketAsync();
+            byte[]? key = null;
+            try
+            {
+                // The same proof of a fingerprint as for unlocking, which whoever has it could do anyway. It works once.
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted))
+                {
+                    limit.CancelAfter(TimeSpan.FromSeconds(10));
+                    key = await Control.ReceiveAsync(socket, 200, limit.Token) is { Text: true } first ? Decode(Encoding.ASCII.GetString(first.Content), 32) : null;
+                }
+
+                if ((key is null ? null : vault.Open(phone.Id, key)) is not { } password)
+                {
+                    guard.Failed(from);
+                    await socket.CloseAsync((WebSocketCloseStatus)4001, "key", http.RequestAborted);
+                    return;
+                }
+
+                CryptographicOperations.ZeroMemory(password);
+                guard.Passed(from);
+                // As it is now: opening it has just replaced the key.
+                await control.RunAsync(socket, phone, http.RequestAborted);
+                if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                {
+                    using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, limit.Token);
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or WebSocketException or IOException) { /* the phone went away */ }
+            finally { if (key is not null) CryptographicOperations.ZeroMemory(key); }
         });
 
         app.MapPost("/v1/power", (HttpContext http, PowerRequest body, IWindows windows) =>

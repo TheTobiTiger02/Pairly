@@ -69,6 +69,9 @@ The optional Windows service answers on HTTPS port 7820 before anyone has signed
 - `GET /v1/state` returns `state` (`signin`, `locked`, `unlocked`), `key` and `version`. `key` is encrypted for the phone's keystore key (RSA-OAEP with SHA-1) and opens the password kept on the PC. It changes after every use.
 - `POST /v1/unlock` (`key`, decrypted) returns `outcome`: `done`, `already`, `password` (Windows no longer accepts it), `refused`, `no-screen`, `key` or `busy`.
 - `POST /v1/power` (`action`: `off` or `restart`).
+- `/v1/control` is a WebSocket. Its first message is the decrypted `key` as text, which works once; a wrong one counts as a failure and closes with 4001. The PC answers `{type:"ready"}`. From the phone come binary input messages as on the media channel, `{type:"view", screen, width, height}` (what their coordinates refer to; screen -1 is all), `{type:"keys", keys}` and `{type:"secure"}` (Ctrl+Alt+Del). From the PC come `{type:"where", where}` (`open`, `prompt`, `locked`), JPEG pictures as binary messages while it isn't `open`, and `{type:"refused"}`. One phone at a time; the newest replaces the one before.
+
+The desktop stream's metadata says `{type:"reach", reach}` when Pairly's own input doesn't arrive: `admin`, `prompt`, `locked` or empty.
 
 Five failures block an address for 15 minutes (429). 401 means the phone was removed on the PC.
 

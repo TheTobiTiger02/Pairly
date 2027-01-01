@@ -156,8 +156,8 @@ public class MediaTests
         // A 4:3 window letterboxed into a 1920x860 frame: the frame's centre is the window's centre,
         // and a point in the left bar clamps to the window's edge.
         var window = (100, 50, 800, 600);
-        Assert.Equal((500, 350), WindowStreamService.FrameToScreen(960, 430, 1920, 860, (800, 600), window));
-        Assert.Equal((100, 350), WindowStreamService.FrameToScreen(10, 430, 1920, 860, (800, 600), window));
+        Assert.Equal((500, 350), Pairly.Continuity.MediaEngine.FrameMap.ToScreen(960, 430, 1920, 860, (800, 600), window));
+        Assert.Equal((100, 350), Pairly.Continuity.MediaEngine.FrameMap.ToScreen(10, 430, 1920, 860, (800, 600), window));
     }
 
     [Fact]

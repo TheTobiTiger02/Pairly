@@ -26,6 +26,7 @@ public static class AwayCover
     private static readonly LocalInput Input = new();
     private static readonly Dictionary<IntPtr, bool> Real = [];
     private static IntPtr _watcher;
+    private static System.IO.MemoryMappedFiles.MemoryMappedViewAccessor? _note;
     private static readonly UnseenInput Unseen = new();
     private static long _heard, _started, _phone = long.MinValue / 2;
     private static string? _reason;
@@ -35,6 +36,9 @@ public static class AwayCover
     {
         SetProcessDpiAwarenessContext(-4 /* per monitor, v2 */);
         _started = _heard = Environment.TickCount64;
+        // Pairly Remote clicks for the phone where Pairly can't, and notes here when.
+        using var note = Note();
+        _note = note?.CreateViewAccessor(0, 8);
         var module = GetModuleHandle(null);
         var description = new WindowClass { Size = Marshal.SizeOf<WindowClass>(), Procedure = Marshal.GetFunctionPointerForDelegate(Procedure), Instance = module, Background = GetStockObject(4 /* black */), Name = "PairlyAwayCover" };
         RegisterClassEx(ref description);
@@ -75,6 +79,12 @@ public static class AwayCover
         Finish(Lock, locking: true);
     }
 
+    private static System.IO.MemoryMappedFiles.MemoryMappedFile? Note()
+    {
+        try { return System.IO.MemoryMappedFiles.MemoryMappedFile.CreateOrOpen(@"Local\PairlyAwayCover", 8); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     private static void Finish(string reason, bool locking)
     {
         if (Interlocked.CompareExchange(ref _reason, reason, null) is not null) return;
@@ -95,7 +105,7 @@ public static class AwayCover
             case WmTimer:
                 if (Environment.TickCount64 - Volatile.Read(ref _heard) > Silence.TotalMilliseconds) Finish(Lock, locking: true);
                 else if (IsLocked()) Finish(SaidLocked, locking: false);
-                else if (Unseen.IsUse(LastInput(), IsOutOfReach(), Volatile.Read(ref _phone), Environment.TickCount64)) Finish(SaidLocal, locking: true);
+                else if (Unseen.IsUse(LastInput(), Reach() != Within.Reach, Math.Max(Volatile.Read(ref _phone), _note?.ReadInt64(0) ?? 0), Environment.TickCount64)) Finish(SaidLocal, locking: true);
                 // Other windows that stay on top may have come in front.
                 foreach (var cover in Covers) SetWindowPos(cover, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 /* NOSIZE | NOMOVE | NOACTIVATE */);
                 break;
@@ -174,19 +184,20 @@ public static class AwayCover
     }
 
     /// <summary>In a window of a program with administrator rights, and where Windows asks for them, it keeps the keyboard from everyone else.</summary>
-    private static bool IsOutOfReach()
+    internal static Within Reach()
     {
+        if (IsLocked()) return Within.LockScreen;
         var desktop = OpenInputDesktop(0, false, 1 /* DESKTOP_READOBJECTS */);
-        if (desktop == 0) return true;
+        if (desktop == 0) return Within.Question;
         CloseDesktop(desktop);
-        if (GetWindowThreadProcessId(GetForegroundWindow(), out var id) == 0) return false;
+        if (GetWindowThreadProcessId(GetForegroundWindow(), out var id) == 0) return Within.Reach;
         var process = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, id);
-        if (process == 0) return true;
+        if (process == 0) return Within.Administrator;
         var open = OpenProcessToken(process, 8 /* TOKEN_QUERY */, out var token);
         var elevated = !open || !GetTokenInformation(token, 20 /* TokenElevation */, out var value, 4, out _) || value != 0;
         if (open) CloseHandle(token);
         CloseHandle(process);
-        return elevated;
+        return elevated ? Within.Administrator : Within.Reach;
     }
 
     /// <summary>The lock screen itself, unlike a question from Windows for administrator rights, which hides the desktop too.</summary>
@@ -240,6 +251,9 @@ public static class AwayCover
     [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)] private static extern bool WTSQuerySessionInformation(IntPtr server, int session, int kind, out IntPtr info, out int length);
     [DllImport("wtsapi32.dll")] private static extern void WTSFreeMemory(IntPtr memory);
 }
+
+/// <summary>What ordinary programs, and with them the phone, can use right now, or what keeps them out.</summary>
+internal enum Within { Reach, Administrator, Question, LockScreen }
 
 /// <summary>
 /// Where Windows doesn't say what was pressed, it still says when something last was. That counts unless the phone did something

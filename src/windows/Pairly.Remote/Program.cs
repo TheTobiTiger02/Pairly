@@ -13,7 +13,7 @@ internal static class Program
     {
         try
         {
-            if (arguments is not (["service"] or ["setup"] or [])) Native.UseConsole();
+            if (arguments is not (["service"] or ["setup"] or ["agent", ..] or [])) Native.UseConsole();
             switch (arguments)
             {
                 case ["setup"] when IsAdministrator && string.Equals(Environment.ProcessPath, Installer.Program, StringComparison.OrdinalIgnoreCase): ShowWindow(); return 0;
@@ -24,6 +24,9 @@ internal static class Program
                     return 0;
                 case ["service"] when WindowsServiceHelpers.IsWindowsService():
                     await ServeAsync();
+                    return 0;
+                case ["agent", var read, var write] when WindowsIdentity.GetCurrent().IsSystem:
+                    Agent.Run(read, write);
                     return 0;
                 case ["install"] when IsAdministrator: Installer.Install(); Console.WriteLine("Installed."); return 0;
                 case ["uninstall"] when IsAdministrator: Installer.Uninstall(); Console.WriteLine("Removed."); return 0;
@@ -81,6 +84,7 @@ internal static class Program
         });
         AddServices(builder.Services, new Vault(Path.Combine(Store.Folder, "phones.json")));
         builder.Services.AddSingleton<IWindows, RealWindows>();
+        builder.Services.AddSingleton<IHandsFactory, RealHands>();
         builder.Services.AddSingleton<SignInScreen>();
         builder.Services.AddSingleton<ISignInScreen>(services => services.GetRequiredService<SignInScreen>());
         builder.Services.AddHostedService(services => services.GetRequiredService<SignInScreen>());
@@ -97,6 +101,7 @@ internal static class Program
         services.AddSingleton(vault);
         services.AddSingleton<Guard>();
         services.AddSingleton<Enrollment>();
+        services.AddSingleton<Control>();
     }
 
     private static async Task<SetupAnswer> AskAsync(SetupRequest request)
