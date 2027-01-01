@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -274,7 +275,12 @@ private fun Questions(state: PdfPageState, actions: PdfPageActions) {
     val context = LocalContext.current
     val document = state.document ?: return
     var readOnly by remember(document.id) { mutableStateOf(false) }
-    var offer by remember { mutableStateOf(Documents.offerDirectly(context) && !Settings.canDrawOverlays(context)) }
+    var offer by remember { mutableStateOf(false) }
+    // The page may have been in the background while a notification had to be tapped for it.
+    LifecycleResumeEffect(Unit) {
+        offer = Documents.offerDirectly(context) && !Settings.canDrawOverlays(context)
+        onPauseOrDispose {}
+    }
     when {
         state.choosing && state.undecided -> ChooseVersion(document) { state.choosing = false }
         state.signed == true && document.editable && !readOnly -> AlertDialog(
