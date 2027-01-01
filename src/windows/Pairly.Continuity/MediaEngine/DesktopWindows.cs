@@ -513,8 +513,19 @@ public static class InputInjector
 
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint point);
 
+    private static int _held;
+
+    /// <summary>Lets go of every mouse button a phone still holds, for when it can no longer do that itself.</summary>
+    public static void ReleaseAll()
+    {
+        foreach (var button in Enum.GetValues<MouseButton>())
+            if ((Volatile.Read(ref _held) & (1 << (int)button)) != 0) Button(button, down: false);
+    }
+
     public static void Button(MouseButton button, bool down)
     {
+        if (down) Interlocked.Or(ref _held, 1 << (int)button);
+        else Interlocked.And(ref _held, ~(1 << (int)button));
         uint flags = (button, down) switch
         {
             (MouseButton.Right, true) => RightDown,

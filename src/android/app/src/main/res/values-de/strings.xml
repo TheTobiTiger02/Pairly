@@ -760,6 +760,9 @@
     <string name="viewer_trackpad_hint">Wischen bewegt, Tippen klickt, zwei Finger scrollen oder zoomen</string>
     <string name="viewer_touch_hint">Bediene die PC-App direkt mit den Fingern</string>
     <string name="viewer_ended">Das Bild von deinem PC wurde beendet</string>
+    <string name="viewer_local">Jemand benutzt deinen PC. Er ist jetzt gesperrt.</string>
+    <string name="viewer_lost">Die Verbindung zu deinem PC ist abgerissen</string>
+    <string name="viewer_reconnecting">Verbindung wird wiederhergestellt</string>
     <string name="viewer_quality">Bildqualität</string>
     <string name="quality_auto">Automatisch</string>
     <string name="quality_sharp">Scharf</string>

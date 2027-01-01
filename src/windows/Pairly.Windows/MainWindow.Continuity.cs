@@ -484,6 +484,12 @@ public partial class MainWindow
         Toggle(streaming, Tr("Send the window's sound", "Ton des Fensters übertragen"), null, options.StreamAudio, on => options.StreamAudio = on);
         Toggle(streaming, Tr("Keep playing on this PC too", "Auch an diesem PC weiter abspielen"), null, options.PlayOnBoth, on => options.PlayOnBoth = on);
 
+        var away = new ComboBox { MinWidth = 150, ItemsSource = new[] { Tr("When I'm away", "Wenn ich weg bin"), Tr("Always", "Immer"), Tr("Never", "Nie") }, SelectedIndex = (int)options.AwayScreen };
+        System.Windows.Automation.AutomationProperties.SetName(away, Tr("Black screen", "Schwarzer Bildschirm"));
+        away.SelectionChanged += (_, _) => { if (away.SelectedIndex >= 0) { options.AwayScreen = (AwayScreen)away.SelectedIndex; host.Save(); } };
+        ContinueRow(streaming, Tr("Black screen and lock while a phone uses this PC", "Schwarzer Bildschirm und Sperre, während ein Handy diesen PC nutzt"),
+            Tr("Nobody here sees what you do. Using the PC's own keyboard or mouse ends it and locks Windows. Away means over Tailscale.", "Niemand hier sieht, was du tust. Tastatur oder Maus am PC beenden es und sperren Windows. Weg heißt: über Tailscale."), away);
+
         var browser = ContinueCard("Browser");
         Toggle(browser, Tr("Connect the browser extension", "Browser-Erweiterung verbinden"),
             Tr("Needed to continue a page or video at the same spot.", "Nötig, um eine Seite oder ein Video an derselben Stelle fortzusetzen."), options.Browser, on => { options.Browser = on; if (!on) runtime.Browser.DisconnectAll(); });

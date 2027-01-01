@@ -34,6 +34,19 @@ Use Tailscale on both devices and connect once while the PC advertises its Tails
 
 The optional **Pairly.Coordination** service discovers a directly reachable IPv4 address. It does not open ports, traverse arbitrary NAT, or relay media. No shared service URL ships with this preview. For a test deployment, run the ASP.NET service with a trusted HTTPS certificate and direct client connections. Set the Windows process environment variable `PAIRLY_COORDINATOR` to that HTTPS origin, restart Pairly and opt in per phone. The coordinator sees the public IP and a pairing-specific opaque lookup key. It keeps entries in memory for two minutes and refreshes every 40 seconds. Disable the grant while connected to clear the phone setting. Do not log request headers. Direct discovery still needs reachable Pairly transport and media endpoints. Prefer Tailscale on filtered networks.
 
+### What happens at the PC meanwhile
+
+While a phone that is connected over Tailscale shows or controls the PC, the PC's own screens stay black and its own keyboard and mouse belong to nobody. **Continue → Settings → Black screen and lock while a phone uses this PC** changes that to **Always** or **Never**.
+
+- **Someone uses the PC itself:** the session ends, Windows locks, and the phone says so. They sign in as usual.
+- **You close the picture or leave the app:** Windows locks after about 15 seconds. While Android **Remote** is open it stays unlocked. With the picture open in the background it locks after a minute.
+- **The connection drops:** the phone shows **Reconnecting** and continues within a minute, for example after changing from Wi-Fi to mobile data. After that Windows locks. Buttons and keys that were held down are let go at once.
+- **Pairly crashes or hangs:** the black goes away and Windows locks by itself after about six seconds.
+
+Limits: Windows draws its Start menu, notifications and questions for administrator rights above every other window, so these can be seen at the PC while they are open. The mouse pointer stays visible. Anyone at the PC can still turn it off.
+
+Microsoft's own Remote Desktop ("Windows App") is different: it takes the desktop away from the PC's screen, and after a dropped connection Windows leaves it that way until someone signs in. Pairly does not change that. Handing such a session back automatically was tried and left out, because Windows shows the desktop unlocked when it does.
+
 ### Unlocking the PC
 
 **Pairly Remote** comes with Pairly (not with the Store version) and is off until you choose **Continue → Settings → Unlock this PC from the phone → Set up** on the PC. Windows asks for administrator rights. Enter your Windows password once, then scan the code in Android **Remote → Unlock with your fingerprint**. Repeat it after changing the Windows password or the phone's fingerprints.
@@ -50,7 +63,7 @@ How the password is protected:
 - The normal Pairly app never sees the password. Five failed tries block an address for 15 minutes.
 - Someone who controls the PC as an administrator can read the password at the moment it is used, as with any sign-in.
 
-Unlocks and refusals are in the Windows event log under **Application → Pairly Remote**. After an unlock the desktop is visible at the PC too.
+Unlocks and refusals are in the Windows event log under **Application → Pairly Remote**. After an unlock the desktop is visible at the PC until the phone opens it.
 
 ### Turning the PC on and off
 

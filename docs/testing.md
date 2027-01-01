@@ -50,6 +50,10 @@ Do not convert an unrun device scenario into a pass. Preserve the observed build
 
 Pair at least three phones, select each phone in Windows, and verify that photos, notifications, messages, files, and mirroring never show data from another selection. Clipboard history should show global relay metadata without retaining expired content. Confirm that phone notification dismissal and local Windows clearing are visually distinct, the photo viewer (double-click or Enter; arrow keys, wheel zoom, Esc) returns to the same place in the grid, a refresh does not move the grid, mirror unload releases its lease, and an unavailable Android permission produces an actionable state rather than a raw exception.
 
+### Using the PC from a phone that is away
+
+Set **Black screen and lock while a phone uses this PC** to **Always**, or connect over Tailscale. Don't try this on a PC that must not lock. Open the desktop on the phone, then check: the PC is black and the phone is not; taps, drags and typing from the phone don't end the session; a key on the PC locks it within two seconds, also with an administrator's window or question in front; the connection can drop for 30 seconds and the picture continues; after closing the picture, a minute without connection, and after ending Pairly in Task Manager, the PC shows the normal lock screen.
+
 ## Running both apps on one PC
 
 1. Quit the installed Pairly (tray icon → Exit); the development build needs the same ports.

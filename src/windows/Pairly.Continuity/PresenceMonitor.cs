@@ -56,24 +56,7 @@ public sealed class PresenceMonitor : IDisposable
             : TimeSpan.Zero;
     }
 
-    /// <summary>The input desktop cannot be switched to while the lock screen owns it.</summary>
-    internal static bool IsLocked()
-    {
-        var desktop = OpenInputDesktop(0, false, 0x0100 /* DESKTOP_SWITCHDESKTOP */);
-        if (desktop == IntPtr.Zero)
-        {
-            return true;
-        }
-
-        try
-        {
-            return !SwitchDesktop(desktop);
-        }
-        finally
-        {
-            CloseDesktop(desktop);
-        }
-    }
+    internal static bool IsLocked() => Streaming.AwayCover.IsLocked();
 
     public void Dispose() => _timer.Dispose();
 
@@ -85,7 +68,4 @@ public sealed class PresenceMonitor : IDisposable
     }
 
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInputInfo info);
-    [DllImport("user32.dll")] private static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
-    [DllImport("user32.dll")] private static extern bool SwitchDesktop(IntPtr desktop);
-    [DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
 }

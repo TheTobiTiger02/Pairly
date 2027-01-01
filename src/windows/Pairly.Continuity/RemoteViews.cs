@@ -84,6 +84,7 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
         {
             if (request.Target == "screens")
             {
+                host.Away.Seen();
                 var locked = PresenceMonitor.IsLocked();
                 var screens = locked || !host.Allows(id, Access.Desktop) ? [] : await Task.Run(() => Screens(request.Selected, request.Have));
                 // A taste of what is open, for the row that leads to the whole list.

@@ -80,6 +80,8 @@ The existing SLK1 listener on 7819 accepts kind 6 on encrypted connections using
 
 `pc.control` carries `state`, sound and media actions, `lock`, `sleep`, `shutdown` and `restart`. `pc.state` answers with the volume and, from PCs that also know `restart` and `screens`, `locked`. `pc.view` with target `screens` (`selected`, `have`) is answered by `pc.views` with `locked`, a few program names in `windows`, and `screens`: per monitor its `key`, size, picture `id` and the picture, which is left out when its id is in `have`. Keys are `desktop` for the main monitor and `desktop:1`, `desktop:2` for the others; `pc.view` with a key as target streams that monitor.
 
+A stream to a phone survives a dropped connection for 60 seconds. Once its media channel is open again the phone sends `stream.control` with action `resume` and the PC goes on with a keyframe, or answers with the `end` record when it is too late. `end` can carry `code` `local`: someone used the PC itself, which is locked now.
+
 The browser endpoint is `ws://127.0.0.1:7816/continuity/browser`. It accepts extension origins only and requires a per-browser approval token. Optional Android wake relays use authenticated LAN requests on UDP 7840.
 
 Access flag 4096 was the sign-in over Remote Desktop. It is no longer used and must not be given a new meaning.

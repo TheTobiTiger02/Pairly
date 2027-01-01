@@ -760,6 +760,9 @@
     <string name="viewer_trackpad_hint">Slide to move, tap to click, two fingers to scroll or zoom</string>
     <string name="viewer_touch_hint">Use the PC app with your fingers</string>
     <string name="viewer_ended">The picture from your PC ended</string>
+    <string name="viewer_local">Someone is using your PC. It is locked now.</string>
+    <string name="viewer_lost">The connection to your PC was lost</string>
+    <string name="viewer_reconnecting">Reconnecting</string>
     <string name="viewer_quality">Picture quality</string>
     <string name="quality_auto">Automatic</string>
     <string name="quality_sharp">Sharp</string>

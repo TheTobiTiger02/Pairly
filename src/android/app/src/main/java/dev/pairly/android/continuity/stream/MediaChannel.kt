@@ -5,6 +5,9 @@ import dev.pairly.android.continuity.protocol.MediaChannelPayload
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Receives records of one kind from the media channel. Called on the channel's reader thread. */
 fun interface MediaSink {
@@ -42,6 +45,8 @@ object MediaChannel {
     /** Called for meta records (JSON: format, end). */
     @Volatile var metaSink: MediaSink? = null
 
+    private val openFlow = MutableStateFlow(false)
+    val open: StateFlow<Boolean> = openFlow.asStateFlow()
     val isOpen: Boolean get() = socket != null
 
     /** Dials the PC's stream port with the ticket from `media.channel`. */
@@ -61,6 +66,7 @@ object MediaChannel {
                 }
                 socket = client
                 records = StreamRecordWriter(client.output)
+                openFlow.value = true
                 Log.i(TAG, "Media channel open")
                 read(client)
             } catch (e: Exception) {
@@ -69,6 +75,7 @@ object MediaChannel {
                 if (generation.get() == current) {
                     socket = null
                     records = null
+                    openFlow.value = false
                     onClosed()
                 }
             }
@@ -83,6 +90,7 @@ object MediaChannel {
         clearVideo()
         socket = null
         records = null
+        openFlow.value = false
         // The PC stops sending its sound when the channel goes; the next one starts quiet.
         dev.pairly.android.continuity.remote.PcSound.reset()
     }
