@@ -20,6 +20,7 @@ import dev.pairly.android.continuity.protocol.ActivityKind
 import dev.pairly.android.continuity.protocol.PcStatePayload
 import dev.pairly.android.continuity.protocol.Playback
 import dev.pairly.android.continuity.protocol.Wire
+import dev.pairly.android.continuity.remote.PcPower
 import dev.pairly.android.continuity.remote.PcWindowsContent
 import dev.pairly.android.continuity.remote.RemoteContent
 import dev.pairly.android.continuity.remote.RemoteState
@@ -201,9 +202,45 @@ class ScreenshotTest(private val case: Case) {
     private val page = Activity(id = "b", deviceId = "phone", kind = ActivityKind.WebPage, title = "Potato soup with marjoram", app = ActivityApp("Chrome", "com.android.chrome"), updatedAt = Wire.time(), url = "https://example.com")
     private val powerOn = ShizukuStatus(developerOptions = true, wirelessDebugging = true, installed = true, running = true, allowed = true)
 
-    @Test fun remote() = capture("remote") { Screen { RemoteContent(RemoteState(true, 0xFFFF, "How a mechanical watch works", "YouTube", true, PcStatePayload(volume = 0.4))) {} } }
-    @Test fun remoteOffline() = capture("remote-offline") { Screen { RemoteContent(RemoteState(false, 0)) {} } }
-    @Test fun remoteNotAllowed() = capture("remote-not-allowed") { Screen { RemoteContent(RemoteState(true, 0)) {} } }
+    /** A stand-in for a desktop: a wide main monitor with a document, and a second one with a browser. */
+    private fun desktop(width: Int, height: Int, window: Int) = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).also { bitmap ->
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        fun box(x: Float, y: Float, w: Float, h: Float, color: Int) { paint.color = color; canvas.drawRect(x * width, y * height, (x + w) * width, (y + h) * height, paint) }
+        canvas.drawColor(0xFF29435C.toInt())
+        box(.08f, .08f, .5f, .76f, 0xFFF6F6F6.toInt()); box(.08f, .08f, .5f, .06f, window)
+        for (line in 0..9) box(.13f, .22f + line * .055f, if (line % 4 == 3) .2f else .38f, .015f, 0xFF9AA0A8.toInt())
+        box(.62f, .2f, .3f, .5f, 0xFF1F2328.toInt()); box(.62f, .2f, .3f, .05f, 0xFF3A3F47.toInt())
+        box(0f, .94f, 1f, .06f, 0xFF1F2A36.toInt())
+    }
+    private val screens = dev.pairly.android.continuity.remote.PcScreens.Page(
+        locked = false, windows = listOf("Acrobat", "Excel", "YouTube", "Settings"),
+        screens = listOf(
+            dev.pairly.android.continuity.remote.PcScreens.Screen("desktop", 2560, 1080, "a", desktop(960, 405, 0xFFB3261E.toInt())),
+            dev.pairly.android.continuity.remote.PcScreens.Screen("desktop:1", 1920, 1080, "b", desktop(320, 180, 0xFF2D5FA8.toInt()))
+        )
+    )
+    private val noon = java.time.LocalDateTime.of(2027, 1, 2, 8, 14).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private val ready = RemoteState(true, 0xFFFF, "How a mechanical watch works", "YouTube", true, PcStatePayload(volume = 0.4, locked = false), "DESKTOP-4F2K", screens = screens, now = noon)
+    private val away = ready.copy(connected = false, grants = 0, pc = null, canTurnOn = true, upSnap = true, screens = dev.pairly.android.continuity.remote.PcScreens.Page(),
+        lastSeen = PcPower.LastSeen(noon - 9 * 3_600_000, turnedOff = true))
+
+    @Test fun remote() = capture("remote") { Screen { RemoteContent(ready, {}) } }
+    @Test fun remoteOffline() = capture("remote-offline") { Screen { RemoteContent(away, {}) } }
+    @Test fun remoteNoUpSnap() = capture("remote-no-upsnap") {
+        Screen { RemoteContent(away.copy(upSnap = false, lastSeen = PcPower.LastSeen(noon - 90 * 3_600_000, false), power = PcPower.State.Failed(dev.pairly.android.R.string.wake_failed)), {}) }
+    }
+    @Test fun remoteStarting() = capture("remote-starting") {
+        Screen { RemoteContent(away.copy(power = PcPower.State.TurningOn(android.os.SystemClock.elapsedRealtime() - 18_000, 41)), {}) }
+    }
+    @Test fun remoteWaitsForSignIn() = capture("remote-waits-for-sign-in") {
+        Screen { RemoteContent(away.copy(power = PcPower.State.TurningOn(android.os.SystemClock.elapsedRealtime() - 60_000, 41, isOn = true)), {}) }
+    }
+    @Test fun remoteLocked() = capture("remote-locked") { Screen { RemoteContent(ready.copy(screens = screens.copy(locked = true, screens = emptyList())), {}) } }
+    @Test fun remoteCameBack() = capture("remote-came-back") { Screen { RemoteContent(away.copy(power = PcPower.State.CameBack(noon - 300_000)), {}) } }
+    @Test fun remoteOlderPc() = capture("remote-older-pc") { Screen { RemoteContent(ready.copy(pc = PcStatePayload(volume = 0.4), screens = dev.pairly.android.continuity.remote.PcScreens.Page()), {}) } }
+    @Test fun remoteNotAllowed() = capture("remote-not-allowed") { Screen { RemoteContent(RemoteState(true, 0), {}) } }
+    @Test fun upSnap() = capture("upsnap") { Screen { dev.pairly.android.continuity.ui.UpSnapScreen {} } }
     @Test fun pcWindows() = capture("pc-windows") {
         Screen {
             PcWindowsContent(

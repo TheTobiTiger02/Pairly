@@ -108,7 +108,7 @@ object ContinuityNotifications {
         context.getSystemService(NotificationManager::class.java).cancel(SUGGESTION_ID)
     }
 
-    fun result(context: Context, title: String, text: String) {
+    fun result(context: Context, title: String, text: String, lastsMs: Long? = 15_000) {
         ensureChannels(context)
         val notification = Notification.Builder(context, CHANNEL_RESULTS)
             .setSmallIcon(R.drawable.ic_continuity)
@@ -116,7 +116,7 @@ object ContinuityNotifications {
             .setContentText(HandoffTexts.show(context, text))
             .setStyle(Notification.BigTextStyle().bigText(HandoffTexts.show(context, text)))
             .setAutoCancel(true)
-            .setTimeoutAfter(15_000)
+            .apply { if (lastsMs != null) setTimeoutAfter(lastsMs) }
             .build()
         context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, notification)
     }

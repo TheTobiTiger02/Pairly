@@ -15,7 +15,7 @@ Each feature asks for its Android permission before it is used, and you can revo
 
 Pairly uses certificate-pinned connections between the PC and Android devices. The PC can relay activity details between participating devices. Continue can share app names and identifiers, window titles, playback, links, media files, artwork and reading positions. Opting into accessibility sources can include visible browser text, Maps places and directions or WhatsApp chat details and drafts. The optional browser extension reads tabs and playback and connects locally to Pairly after approval.
 
-PC grants separately control handoff, shared history, input, window streaming and control, standalone audio, power, shared folders, wake and hotspot requests. Streamed windows and audio can contain private information. Folder access includes file names and paths. Nearby suggestions use rotating Bluetooth identifiers and may use walking state. Wake relays store network addresses and a signing key on authorized devices. Verification-code copying puts recognized codes on the Windows clipboard where other local apps may read them.
+PC grants separately control handoff, shared history, input, window streaming and control, standalone audio, power, shared folders, wake and hotspot requests. Streamed windows and audio can contain private information. Folder access includes file names and paths. Nearby suggestions use rotating Bluetooth identifiers and may use walking state. The Remote tab shows small pictures of your monitors while it is open; they are kept in memory only. Wake relays store network addresses and a signing key on authorized devices. Verification-code copying puts recognized codes on the Windows clipboard where other local apps may read them.
 
 Data is stored only on your devices: the PC keeps pairing data protected with Windows DPAPI and short-lived caches for photos and clipboard transfers; the phone keeps the trusted PC encrypted with Android Keystore.
 
@@ -27,6 +27,8 @@ Windows keeps a protected handoff history of up to 40 entries from the last 30 d
 
 - The Android app checks GitHub (`api.github.com`) for new releases and downloads updates from GitHub. These requests contain no personal data beyond what any web request reveals, such as your IP address. See GitHub's privacy statement.
 - The Windows app is updated by the Microsoft Store.
+
+- If you set up UpSnap, the Android app signs in to the server address you enter to turn your PC on and to see whether it is on. The login is stored encrypted on the phone and removed with **Remove** or **Forget PC**.
 
 ## Deleting your data
 

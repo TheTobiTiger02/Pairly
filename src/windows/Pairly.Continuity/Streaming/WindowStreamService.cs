@@ -205,10 +205,10 @@ public sealed class WindowStreamService : IDisposable
     }
 
     // Only the separately authorized desktop request can select the monitor.
-    internal StreamOffer StartDesktop(string deviceId, string sessionId) =>
-        StartView(deviceId, IntPtr.Zero, "Desktop", sessionId);
+    internal StreamOffer StartDesktop(string deviceId, string sessionId, int monitor = 0) =>
+        StartView(deviceId, IntPtr.Zero, "Desktop", sessionId, monitor);
 
-    private StreamOffer StartView(string deviceId, IntPtr window, string title, string sessionId)
+    private StreamOffer StartView(string deviceId, IntPtr window, string title, string sessionId, int monitor = 0)
     {
         if (!_channels.IsOpen(deviceId))
         {
@@ -221,12 +221,12 @@ public sealed class WindowStreamService : IDisposable
         }
 
         if (window != IntPtr.Zero) DesktopWindows.EnsureRestored(window);
-        var (_, _, windowWidth, windowHeight) = ViewBounds(window);
+        var (_, _, windowWidth, windowHeight) = ViewBounds(window, monitor);
         var landscape = windowWidth >= windowHeight;
         var (width, height) = _screens.TryGetValue(deviceId, out var screen)
             ? OutputSize(screen, landscape)
             : OutputSize(windowWidth, windowHeight);
-        var session = new Session(this, deviceId, sessionId, window, title, width, height);
+        var session = new Session(this, deviceId, sessionId, window, title, width, height, monitor);
         _sessions[deviceId] = session;
         _ = Task.Run(session.Start);
         return new StreamOffer(sessionId, width, height, title, StreamKinds.Window);
@@ -267,12 +267,16 @@ public sealed class WindowStreamService : IDisposable
         }
     }
 
-    private static (int Left, int Top, int Width, int Height) ViewBounds(IntPtr window)
+    private static (int Left, int Top, int Width, int Height) ViewBounds(IntPtr window, int monitor)
     {
         if (window != IntPtr.Zero) return DesktopWindows.Bounds(window);
-        var (_, left, top, width, height) = DesktopWindows.MonitorOf(IntPtr.Zero);
+        var (_, left, top, width, height) = MonitorAt(monitor);
         return (left, top, width, height);
     }
+
+    /// <summary>A monitor by its place in <see cref="DesktopWindows.Monitors"/>; the main one when it is gone.</summary>
+    private static (IntPtr Monitor, int Left, int Top, int Width, int Height) MonitorAt(int index) =>
+        index > 0 && DesktopWindows.Monitors() is var all && index < all.Count ? all[index] : DesktopWindows.MonitorOf(IntPtr.Zero);
 
     internal void Stop(string deviceId)
     {
@@ -394,7 +398,7 @@ public sealed class WindowStreamService : IDisposable
         }
     }
 
-    private sealed class Session(WindowStreamService owner, string deviceId, string sessionId, IntPtr window, string title, int width, int height)
+    private sealed class Session(WindowStreamService owner, string deviceId, string sessionId, IntPtr window, string title, int width, int height, int monitor)
     {
         private readonly object _gate = new();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -494,7 +498,7 @@ public sealed class WindowStreamService : IDisposable
 
                 // A monitor crop can expose another app that covers the selected window.
                 _capture = Desktop
-                    ? WindowCapture.ForMonitor(owner.SharedGpu(), DesktopWindows.MonitorOf(IntPtr.Zero).Monitor)
+                    ? WindowCapture.ForMonitor(owner.SharedGpu(), MonitorAt(monitor).Monitor)
                     : new WindowCapture(owner.SharedGpu(), window);
                 _capture.Closed += () => Stop("the capture target was closed");
 
@@ -750,7 +754,7 @@ public sealed class WindowStreamService : IDisposable
                     DesktopWindows.BringToFront(window);
                 if (!DesktopWindows.IsForeground(window)) return;
             }
-            var bounds = ViewBounds(window);
+            var bounds = ViewBounds(window, monitor);
             (int X, int Y) ToScreen(int x, int y, int frameWidth, int frameHeight) =>
                 FrameToScreen(x, y, frameWidth <= 0 ? _width : frameWidth, frameHeight <= 0 ? _height : frameHeight, _content, bounds);
 

@@ -67,6 +67,15 @@ public static class PcControlActions
     public const string Lock = "lock";
     public const string Sleep = "sleep";
     public const string Shutdown = "shutdown";
+    public const string Restart = "restart";
+
+    /// <summary>What a control asks of the phone's permissions; anything not named needs the remote itself.</summary>
+    public static Access Needs(string action) => action switch
+    {
+        Sound => Access.Audio,
+        Lock or Sleep or Shutdown or Restart => Access.Power,
+        _ => Access.Remote
+    };
     public const string Keys = "keys";
     public const string Open = "open";
 
@@ -76,9 +85,10 @@ public static class PcControlActions
 
 /// <summary>
 /// The PC's sound, for the remote's controls: volume (0-1), whether speakers and microphone are
-/// muted, and whether the PC's sound plays on the device this goes to.
+/// muted, and whether the PC's sound plays on the device this goes to. <c>Locked</c> is absent from
+/// older PCs, which also don't know <see cref="PcControlActions.Restart"/> or separate screens.
 /// </summary>
-public sealed record PcStatePayload(double? Volume, bool? Muted, bool? MicMuted, bool? SoundHere = null);
+public sealed record PcStatePayload(double? Volume, bool? Muted, bool? MicMuted, bool? SoundHere = null, bool? Locked = null);
 
 public sealed record ErrorPayload(string Code, string Message, string? CorrelationId = null);
 

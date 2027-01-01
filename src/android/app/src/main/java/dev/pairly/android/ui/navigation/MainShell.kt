@@ -55,6 +55,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.pairly.android.R
 import dev.pairly.android.continuity.remote.RemoteScreen
+import dev.pairly.android.continuity.ui.UpSnapScreen
 import dev.pairly.android.continuity.ui.ChoiceSheetHost
 import dev.pairly.android.continuity.ui.ContinueScreen
 import dev.pairly.android.continuity.ui.ContinueSettingsScreen
@@ -91,6 +92,7 @@ object Routes {
     const val CHECK = "check"
     const val CONTINUE = "continue"
     const val CONTINUE_SETTINGS = "continue/settings"
+    const val UPSNAP = "upsnap"
     const val TRANSFERS = "transfers"
     const val FEATURES = "features"
     const val FEATURE = "feature/{key}"
@@ -276,9 +278,10 @@ private fun PairlyNavHost(
                 )
             }
         }
-        composable(Routes.REMOTE) { RemoteScreen(openCheck) }
+        composable(Routes.REMOTE) { RemoteScreen(state.pcName, state.hasPairing, openCheck) { nav.navigate(Routes.UPSNAP) } }
+        composable(Routes.UPSNAP) { UpSnapScreen(back) }
         composable(Routes.CONTINUE) { ContinueScreen(back) { nav.navigate(Routes.CONTINUE_SETTINGS) } }
-        composable(Routes.CONTINUE_SETTINGS) { ContinueSettingsScreen(state.permissions, state.shizuku.ready, back) }
+        composable(Routes.CONTINUE_SETTINGS) { ContinueSettingsScreen(state.permissions, state.shizuku.ready, { nav.navigate(Routes.UPSNAP) }, back) }
         composable(Routes.TRANSFERS) { TransfersScreen(back) }
         composable(Routes.CHECK) { ConnectionCheckScreen(state, back) }
         composable(Routes.FEATURES) { FeaturesScreen(state, openFeature, back) }

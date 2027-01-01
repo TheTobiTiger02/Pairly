@@ -249,6 +249,25 @@ public static class DesktopWindows
         return (monitor, info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top);
     }
 
+    /// <summary>Every monitor with its bounds in screen pixels: the main one first, then from left to right.</summary>
+    public static IReadOnlyList<(IntPtr Monitor, int Left, int Top, int Width, int Height)> Monitors()
+    {
+        var found = new List<(bool Main, (IntPtr Monitor, int Left, int Top, int Width, int Height) Screen)>();
+        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (monitor, _, _, _) =>
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (GetMonitorInfo(monitor, ref info))
+            {
+                found.Add(((info.Flags & 1) != 0, (monitor, info.Monitor.Left, info.Monitor.Top,
+                    info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top)));
+            }
+
+            return true;
+        }, IntPtr.Zero);
+        return found.OrderByDescending(item => item.Main).ThenBy(item => item.Screen.Left).ThenBy(item => item.Screen.Top)
+            .Select(item => item.Screen).ToArray();
+    }
+
     /// <summary>The usable area (without the taskbar) of the window's monitor.</summary>
     public static (int Left, int Top, int Width, int Height) WorkAreaOf(IntPtr handle)
     {
@@ -379,6 +398,8 @@ public static class DesktopWindows
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    private delegate bool MonitorFound(IntPtr monitor, IntPtr hdc, IntPtr rect, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorFound found, IntPtr data);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(IntPtr hWnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(IntPtr hWnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
