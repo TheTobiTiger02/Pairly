@@ -17,13 +17,14 @@ internal static class Installer
 
     public static string Version => FileVersionInfo.GetVersionInfo(Environment.ProcessPath!) is var info ? $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}" : "";
 
-    /// <summary>It comes in Pairly's folder and shares .NET with it. These are the files it needs for itself.</summary>
+    /// <summary>It comes in Pairly's folder and shares .NET with it. These are the files it needs for itself. Not .NET's crash dump tool: the installer package leaves it out.</summary>
     internal static string[] Needed(string folder)
     {
         using var list = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "PairlyRemote.deps.json")));
         return list.RootElement.GetProperty("targets").EnumerateObject().SelectMany(target => target.Value.EnumerateObject())
             .SelectMany(library => new[] { "runtime", "native" }.Where(kind => library.Value.TryGetProperty(kind, out _)).SelectMany(kind => library.Value.GetProperty(kind).EnumerateObject()))
-            .Select(file => Path.GetFileName(file.Name)).Concat(["PairlyRemote.exe", "PairlyRemote.dll", "PairlyRemote.deps.json", "PairlyRemote.runtimeconfig.json"])
+            .Select(file => Path.GetFileName(file.Name)).Where(name => !name.Equals("createdump.exe", StringComparison.OrdinalIgnoreCase))
+            .Concat(["PairlyRemote.exe", "PairlyRemote.dll", "PairlyRemote.deps.json", "PairlyRemote.runtimeconfig.json"])
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 

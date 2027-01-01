@@ -276,6 +276,25 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "vpk pack failed with exit code $LASTEXITCODE."
         }
+
+        # vpk leaves some files out. Setting up Pairly Remote copies all it needs from the installed app, so they have to be in there.
+        $remoteList = Get-Content -LiteralPath ([System.IO.Path]::Combine($appStaging, 'PairlyRemote.deps.json')) -Raw | ConvertFrom-Json
+        $remoteFiles = foreach ($target in $remoteList.targets.PSObject.Properties) {
+            foreach ($library in $target.Value.PSObject.Properties) {
+                foreach ($kind in 'runtime', 'native') {
+                    if ($library.Value.$kind) { $library.Value.$kind.PSObject.Properties.Name | ForEach-Object { [System.IO.Path]::GetFileName($_) } }
+                }
+            }
+        }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $package = [System.IO.Compression.ZipFile]::OpenRead([System.IO.Path]::Combine($velopackOutput, "PairlyDesktop-$Version-full.nupkg"))
+        try { $packed = @($package.Entries | ForEach-Object { $_.Name }) }
+        finally { $package.Dispose() }
+        $missing = @($remoteFiles | Where-Object { $_ -ne 'createdump.exe' -and $packed -notcontains $_ } | Sort-Object -Unique)
+        if ($missing.Count -gt 0) {
+            throw "The installer lacks files that Pairly Remote needs: $($missing -join ', ')"
+        }
+
         $setup = [System.IO.Path]::Combine($velopackOutput, 'PairlyDesktop-win-Setup.exe')
         Copy-Item -LiteralPath $setup -Destination ([System.IO.Path]::Combine($velopackOutput, 'Pairly-Setup.exe')) -Force
         Write-Host "Installer: $([System.IO.Path]::Combine($velopackOutput, 'Pairly-Setup.exe'))"
