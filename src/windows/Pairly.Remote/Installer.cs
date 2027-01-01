@@ -42,6 +42,7 @@ internal static class Installer
             if (!string.Equals(from, Folder, StringComparison.OrdinalIgnoreCase))
             {
                 var files = Needed(from);
+                CloseWindows();
                 foreach (var old in Directory.GetFiles(Folder))
                     if (!files.Contains(Path.GetFileName(old), StringComparer.OrdinalIgnoreCase) && !Path.GetFileName(old).StartsWith("PairlyUnlock-", StringComparison.Ordinal)) Remove(old);
                 foreach (var file in files) Copy(Path.Combine(from, file), Path.Combine(Folder, file));
@@ -93,6 +94,7 @@ internal static class Installer
         Registry.LocalMachine.DeleteSubKeyTree(Listed, throwOnMissingSubKey: false);
         Registry.LocalMachine.DeleteSubKeyTree(@"SYSTEM\CurrentControlSet\Services\EventLog\Application\Pairly Remote", throwOnMissingSubKey: false);
         if (!keepPhones && Directory.Exists(Store.Folder)) Directory.Delete(Store.Folder, recursive: true);
+        CloseWindows();
         foreach (var file in Directory.Exists(Folder) ? Directory.GetFiles(Folder) : [])
             if (!string.Equals(file, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) Remove(file);
         if (!Directory.Exists(Folder)) return;
@@ -145,6 +147,24 @@ internal static class Installer
     private static void Remove(string file)
     {
         try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use until the next start; no longer registered */ }
+    }
+
+    /// <summary>A setup window that is still open keeps the old files in use.</summary>
+    private static void CloseWindows()
+    {
+        foreach (var process in Process.GetProcessesByName("PairlyRemote"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId || !string.Equals(process.MainModule?.FileName, Program, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already gone */ }
+            }
+        }
     }
 
     private static void RemoveRule() => Run("netsh.exe", 1, "advfirewall", "firewall", "delete", "rule", $"name={Rule}");
