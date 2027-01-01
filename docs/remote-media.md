@@ -89,6 +89,7 @@ A PDF, Office file, text file or picture that is open on the PC can be continued
 
 - **From the PC to the phone:** Home shows the document that is in front on the PC with **Continue here**; the button of the same name in the desktop view does the same. **Documents** also lists what was opened lately on the PC. Word, Excel and PowerPoint say which file a window shows, and unsaved changes are saved first. For other programs Pairly compares the window's title with the files the program has open or opened lately. With two files of the same name, or any other doubt, it shows no document and you pick one from the list.
 - **The app:** Pairly asks once per kind of file and remembers it. The menu beside a document opens it in another app.
+- **Turning it on:** documents use the same connection as **Continue**, so **Share what’s open with my PC** has to be on in Pairly on the device.
 - **Changes:** allow **Edit documents I send** for the device on the PC (off by default; without it the phone only gets a copy to read). An app that saves into the file sends the change back with every save. An app that works on its own copy needs **Share**, then **Pairly**, then **Update on the PC**.
 - **Send back** opens the document on the PC again, **Open on …** on another paired device. Both go through the PC.
 - **From the phone to the PC:** share a document to Pairly and choose **Open on the PC**. It is stored in Downloads\Pairly.

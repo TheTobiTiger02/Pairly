@@ -447,7 +447,7 @@
     <string name="continue_empty">Spiel etwas ab oder öffne eine Seite, hier oder am PC. Es erscheint hier und lässt sich mitnehmen.</string>
     <string name="continue_another_app">Andere App am PC fortsetzen</string>
     <string name="continue_intro_title">Weitermachen, was am PC offen ist</string>
-    <string name="continue_intro_body">Videos, Musik und Webseiten wechseln zwischen Handy und PC, an derselben Stelle.</string>
+    <string name="continue_intro_body">Videos, Musik und Webseiten wechseln zwischen Handy und PC, an derselben Stelle. Auch Dokumente vom PC brauchen das.</string>
     <string name="action_set_up">Einrichten</string>
     <string name="this_phone">Dieses Handy</string>
     <string name="device_unavailable">Ein nicht mehr verbundenes Gerät</string>

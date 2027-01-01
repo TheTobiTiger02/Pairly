@@ -382,7 +382,7 @@ public partial class MainWindow
             Allow(card, Access.Folders, Tr("Read shared folders", "Freigegebene Ordner lesen"),
                 Tr("Only the folders listed below, and nothing in them can be changed.", "Nur die Ordner unten, und darin lässt sich nichts ändern."));
             Allow(card, Access.Documents, Tr("Edit documents I send", "Dokumente ändern, die ich sende"),
-                Tr("Changes come back into the file. Older versions are kept for 30 days.", "Änderungen kommen zurück in die Datei. Ältere Versionen bleiben 30 Tage erhalten."));
+                Tr("Changes come back into the file. Older versions are kept for 30 days. The device also needs \"Share what’s open with my PC\" turned on.", "Änderungen kommen zurück in die Datei. Ältere Versionen bleiben 30 Tage erhalten. Auf dem Gerät muss auch „Offenes mit meinem PC teilen“ an sein."));
             Allow(card, Access.Power, Tr("Lock, sleep and turn off", "Sperren, Energie sparen und ausschalten"),
                 Tr("The phone can turn this PC off.", "Das Handy kann diesen PC ausschalten."));
             var more = ContinueMore(card, Tr("More", "Mehr"));

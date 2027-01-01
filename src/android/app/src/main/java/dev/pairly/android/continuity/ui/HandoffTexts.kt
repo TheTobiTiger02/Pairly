@@ -14,6 +14,7 @@ object HandoffTexts {
         "Your PC" to R.string.paired_pc_fallback,
         "Nothing to continue from your PC." to R.string.ho_nothing_pc,
         "Nothing is playing or open on this phone right now." to R.string.ho_nothing_phone,
+        "Open on this phone" to R.string.now_open_phone,
         "Sending to your PC…" to R.string.ho_sending,
         "Continuing here…" to R.string.ho_continuing,
         "Couldn't open it." to R.string.ho_not_opened,
