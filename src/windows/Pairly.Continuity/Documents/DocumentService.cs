@@ -30,7 +30,15 @@ public sealed class DocumentService : IDisposable
                 if (host.SupportsDocuments(device.DeviceId)) _ = host.SendAsync(device.DeviceId, "document.settled", new { id = record.Id });
             Announce(record, copy is null ? DocumentEvent.Saved : DocumentEvent.SavedBeside);
         };
+        Store.Edited += record => _ = TellAsync(record, null);
         host.MessageReceived += ReceiveAsync;
+    }
+
+    /// <summary>Who has the document open fetches the newest content, unless it brought it itself.</summary>
+    private async Task TellAsync(DocumentRecord record, string? except)
+    {
+        foreach (var device in _host.Devices.GetDevices().Where(item => item.DeviceId != except && _host.TrustOf(item.DeviceId) is { } key && record.Devices.Contains(key)))
+            if (_host.SupportsDocuments(device.DeviceId) && _host.Sharing(device.DeviceId)) await _host.SendAsync(device.DeviceId, "document.changed", new { id = record.Id });
     }
 
     public DocumentStore Store { get; }
@@ -40,6 +48,13 @@ public sealed class DocumentService : IDisposable
 
     /// <summary>The file the window of one of this PC's activities shows. Set by the runtime.</summary>
     public Func<string, string?>? FileOf { get; set; }
+
+    /// <summary>Whether this PC shows documents while a device writes on them. Set by the app; without it there is no window.</summary>
+    public Func<bool>? Window { get; set; }
+
+    public static bool CanShowLive(DocumentRecord record) => Path.GetExtension(record.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    private bool ShowsLive(DocumentRecord record) => CanShowLive(record) && Window?.Invoke() == true;
 
     /// <summary>Something the person at this PC should know. Any thread.</summary>
     public event Action<DocumentRecord, DocumentEvent>? Happened;
@@ -106,11 +121,13 @@ public sealed class DocumentService : IDisposable
                 break;
             }
 
+            case "document.show":
             case "document.open":
             {
                 var request = message.ReadRequired<DocumentRequest>();
                 if (_host.TrustOf(deviceId) is not { } key || Store.Find(request.Id ?? "") is not { } record || !record.Devices.Contains(key) || !File.Exists(record.Path)) break;
-                if (request.Target is null || request.Target == _host.Identity.HostId) _ = Task.Run(() => ShowAsync(record));
+                if (message.Type == "document.show" && ShowsLive(record)) Announce(record, DocumentEvent.Show);
+                else if (request.Target is null || request.Target == _host.Identity.HostId) _ = Task.Run(() => ShowAsync(record));
                 else if (Target(deviceId, request.Target) is { } target && Send is { } send)
                     await send(target, record.Path);
                 break;
@@ -142,13 +159,34 @@ public sealed class DocumentService : IDisposable
     private DocumentRecord? Editable(string deviceId, string? id) => _host.TrustOf(deviceId) is { } key && Store.Find(id ?? "") is { } record
         && record.Devices.Contains(key) && MayEdit(record, deviceId, key) ? record : null;
 
-    /// <summary>Opens the file here with the newest changes. A program that holds the old state is asked to close it first.</summary>
+    private readonly ConcurrentDictionary<string, byte> _showing = new();
+
+    /// <summary>
+    /// Opens the file here with the newest changes. A program that holds the old state is asked to
+    /// close it first. PDF programs have several files in the tabs of one window, so there the
+    /// person closes the tab, and this waits for it.
+    /// </summary>
     public async Task ShowAsync(DocumentRecord record)
     {
         if (record.Pending is not null)
         {
-            await FileUsers.CloseAsync(record.Path, TimeSpan.FromSeconds(60));
-            Store.ApplyPending();
+            if (CanShowLive(record) && FileUsers.BringForward(record.Path))
+            {
+                Announce(record, DocumentEvent.CloseFirst);
+                if (!_showing.TryAdd(record.Id, 0)) return;
+                try
+                {
+                    for (var until = DateTime.UtcNow.AddMinutes(10); record.Pending is not null && DateTime.UtcNow < until; await Task.Delay(400)) Store.ApplyPending();
+                }
+                finally { _showing.TryRemove(record.Id, out _); }
+
+                if (record.Pending is not null) { Announce(record, DocumentEvent.GaveUp); return; }
+            }
+            else
+            {
+                await FileUsers.CloseAsync(record.Path, TimeSpan.FromSeconds(60));
+                Store.ApplyPending();
+            }
         }
 
         try { Process.Start(new ProcessStartInfo(record.Path) { UseShellExecute = true }); }
@@ -239,7 +277,12 @@ public sealed class DocumentService : IDisposable
             var from = _host.DeviceNames.Get(deviceId) ?? _host.Devices.GetDevice(deviceId)?.DisplayName ?? "Android";
             var (state, hash) = Store.Update(record.Id, incoming, headers["X-Pairly-Base"].ToString(), key, from, mode);
             _host.Diagnostics.Record(DiagnosticsCategory.Handoff, "document." + state.ToString().ToLowerInvariant(), record.Name, deviceId);
-            if (state is UpdateState.Waiting) Announce(record, DocumentEvent.Waiting);
+            if (state is UpdateState.Saved or UpdateState.Waiting && mode != UpdateMode.Copy)
+            {
+                if (ShowsLive(record)) Announce(record, DocumentEvent.Written);
+                else if (state is UpdateState.Waiting) Announce(record, DocumentEvent.Waiting);
+                _ = TellAsync(record, deviceId);
+            }
             if (state is UpdateState.Conflict) Announce(record, DocumentEvent.Conflict);
             await context.Response.WriteAsJsonAsync(new { state = state.ToString().ToLowerInvariant(), hash });
         }
@@ -254,6 +297,21 @@ public sealed class DocumentService : IDisposable
     public void Dispose() => Store.Dispose();
 }
 
-public enum DocumentEvent { Saved, SavedBeside, Waiting, Conflict }
+public enum DocumentEvent
+{
+    Saved, SavedBeside, Waiting, Conflict,
+
+    /// <summary>New content from a device, for the live window.</summary>
+    Written,
+
+    /// <summary>A device is done: the live window comes to the front.</summary>
+    Show,
+
+    /// <summary>The person has to close the old state in the program in front; then the new one opens.</summary>
+    CloseFirst,
+
+    /// <summary>It was not closed in time. Nothing is lost: the change still waits.</summary>
+    GaveUp
+}
 
 public sealed record DocumentRequest(string RequestId, string? Id = null, string? Key = null, string? Name = null, string? Target = null);

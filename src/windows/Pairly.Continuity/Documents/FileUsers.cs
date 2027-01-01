@@ -35,6 +35,34 @@ public static class FileUsers
         return false;
     }
 
+    /// <summary>Brings the program that has the file open to the front. False when none with a window has.</summary>
+    public static bool BringForward(string path)
+    {
+        var users = Of(path);
+        var stem = Path.GetFileNameWithoutExtension(path);
+        // Acrobat opens files in a helper process without a window of its own.
+        var names = users.Select(NameOf).Where(name => name is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var window = MediaEngine.DesktopWindows.OpenWindows().Where(item => users.Contains(item.ProcessId) || names.Contains(item.ProcessName))
+            .OrderByDescending(item => item.Title.Contains(stem, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+        if (window is null) return false;
+        if (IsIconic(window.Handle)) ShowWindow(window.Handle, 9 /* SW_RESTORE */);
+        SetForegroundWindow(window.Handle);
+        return true;
+    }
+
+    private static string? NameOf(int processId)
+    {
+        try { using var process = Process.GetProcessById(processId); return process.ProcessName; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct ProcessInfo
     {

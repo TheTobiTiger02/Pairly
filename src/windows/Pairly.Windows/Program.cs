@@ -18,7 +18,7 @@ public static class Program
         // and development builds.
         VelopackApp.Build()
             // Left behind, the service would go on answering phones. Windows asks for permission.
-            .OnBeforeUninstallFastCallback(_ => RemoteHelper.RemoveAsync())
+            .OnBeforeUninstallFastCallback(_ => { DocumentMenu.Remove(); RemoteHelper.RemoveAsync(); })
             .Run();
 
         var app = new App();

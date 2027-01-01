@@ -3,6 +3,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Pairly.Continuity;
+using Pairly.Continuity.Documents;
+using Pairly.Continuity.MediaEngine;
 using Pairly.Continuity.Handoff;
 using Pairly.Continuity.Net;
 using Pairly.Continuity.Protocol;
@@ -62,6 +64,7 @@ public partial class MainWindow
                 if (MainTabs.SelectedIndex == 9 && !_showAccess) RenderContinue();
             });
             runtime.Host.Documents.Happened += (record, what) => Dispatcher.BeginInvoke(() => DocumentHappened(record, what));
+            StartDocumentSending(runtime);
             _ = StartActivitySourcesAsync(runtime);
             RegisterContinueKeys();
         }
@@ -167,6 +170,7 @@ public partial class MainWindow
     private async void RunContinueKey(HotkeyAction action)
     {
         if (_continuity is not { } runtime) return;
+        if (action == HotkeyAction.SendToPhone && await SendDocumentInFrontAsync()) return;
         var phones = runtime.Coordinator.GetDevices().Skip(1).Where(d => d.Online)
             .OrderByDescending(d => d.DeviceId == runtime.DefaultPhone?.Invoke()).ToArray();
         if (action == HotkeyAction.Choose || phones.Length == 0) { OpenContinue(); return; }
@@ -181,6 +185,21 @@ public partial class MainWindow
             else await runtime.Coordinator.PullAsync(phones[0].DeviceId);
         }
         catch (Exception ex) { ContinueStatus.Text = ex.Message; }
+    }
+
+    /// <summary>A document in front goes first: music playing somewhere is not what the shortcut means then.</summary>
+    private async Task<bool> SendDocumentInFrontAsync()
+    {
+        if (_documentWindows.Values.FirstOrDefault(item => item.IsActive) is { } live) { await SendDocumentAsync(live.DocumentPath, null); return true; }
+        if (DesktopWindows.Foreground() is not { } window || window.ProcessId == Environment.ProcessId) return false;
+        try
+        {
+            if (await Task.Run(() => DocumentService.Prepare(window)) is not { } path) return false;
+            await SendDocumentAsync(path, null);
+        }
+        catch (Exception ex) { ContinueStatus.Text = ex.Message; }
+
+        return true;
     }
 
     private static void CopyVerificationCode(string text)
@@ -435,6 +454,19 @@ public partial class MainWindow
                 : MakeButton(Tr("Open page", "Seite öffnen"), () => { RemoteHelper.OpenPage(); return Task.CompletedTask; }));
         if (installed) ContinueRow(unlock, Tr("Turn this off", "Das ausschalten"), Tr("Removes the service and the saved password.", "Entfernt den Dienst und das gespeicherte Passwort."),
             Helper(Tr("Remove", "Entfernen"), RemoteHelper.RemoveAsync, "SubtleButton"));
+
+        var documents = ContinueCard(Tr("Documents", "Dokumente"));
+        Toggle(documents, Tr("Show PDFs here while a device writes on them", "PDFs hier zeigen, während ein Gerät darauf schreibt"),
+            Tr("A window opens with the first change and follows along, also while another program has the PDF open.", "Mit der ersten Änderung öffnet sich ein Fenster, das mitgeht, auch wenn ein anderes Programm die PDF offen hat."),
+            options.DocumentWindow, on => { options.DocumentWindow = on; host.SendAccess(); });
+        Toggle(documents, Tr("Button in the title bar of PDF programs", "Knopf in der Titelleiste von PDF-Programmen"),
+            Tr("Sends the PDF in front with one click.", "Sendet die PDF im Vordergrund mit einem Klick."), options.DocumentButton, on => { options.DocumentButton = on; ApplyDocumentButton(runtime); });
+        foreach (var program in options.NoButtonIn)
+            ContinueRow(documents, DocumentButton.ProgramName(program), Tr("The button is hidden there.", "Dort ist der Knopf ausgeblendet."),
+                MakeButton(Tr("Show", "Anzeigen"), () => { options.NoButtonIn = options.NoButtonIn.Where(item => item != program).ToArray(); host.Save(); _documentButton?.Refresh(); RenderContinue(); return Task.CompletedTask; }, "SubtleButton"));
+        if (_updater.IsEnabled)
+            Toggle(documents, Tr("Entry in the right-click menu of PDFs", "Eintrag im Rechtsklickmenü von PDFs"),
+                Tr("On Windows 11 under Show more options.", "Unter Windows 11 bei „Weitere Optionen anzeigen“."), options.DocumentMenu, on => { options.DocumentMenu = on; ApplyDocumentMenu(); });
 
         var folders = ContinueCard(Tr("Shared folders", "Freigegebene Ordner"));
         foreach (var path in options.Folders)

@@ -90,7 +90,56 @@ public sealed class DocumentStore : IDisposable
         _index = Path.Combine(folder, "documents.dat");
         _state = Load();
         Prune();
-        if (retry) _retry = new Timer(_ => ApplyPending(), null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        if (retry) _retry = new Timer(_ => { ApplyPending(); FindEdits(); }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+    }
+
+    private readonly Dictionary<string, (DateTime At, long Size)> _seen = [];
+    private int _looking;
+
+    /// <summary>A document's content is different and no device brought it: it was changed or restored here. Any thread.</summary>
+    public event Action<DocumentRecord>? Edited;
+
+    /// <summary>Looks whether a program here saved into a document that went to a device lately.</summary>
+    public void FindEdits()
+    {
+        // A network drive that is gone can take longer than the timer.
+        if (Interlocked.Exchange(ref _looking, 1) == 1) return;
+        try
+        {
+            DocumentRecord[] lately;
+            lock (_gate) lately = _state.Documents.Where(item => item.Devices.Count > 0 && item.Pending is null && _now() - item.UsedAt < TimeSpan.FromDays(1)).ToArray();
+            foreach (var record in lately)
+            {
+                var file = Look(record);
+                bool edited;
+                lock (_gate)
+                {
+                    edited = _seen.TryGetValue(record.Id, out var seen) && seen != file && file.Size >= 0;
+                    _seen[record.Id] = file;
+                }
+
+                if (!edited) continue;
+                Changed?.Invoke();
+                Edited?.Invoke(record);
+            }
+        }
+        finally { Volatile.Write(ref _looking, 0); }
+    }
+
+    private static (DateTime At, long Size) Look(DocumentRecord record)
+    {
+        try { var file = new FileInfo(record.Path); return file.Exists ? (file.LastWriteTimeUtc, file.Length) : (default, -1); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (default, -1); }
+    }
+
+    /// <summary>What the document looked like before the last sitting of a device, as far as it is kept.</summary>
+    public string? Before(DocumentRecord record)
+    {
+        lock (_gate)
+        {
+            if (record.Pending is not null) return File.Exists(record.Path) ? record.Path : null;
+            return record.Versions.LastOrDefault() is { } last && File.Exists(Kept(last.File)) ? Kept(last.File) : null;
+        }
     }
 
     /// <summary>A document changed, or what is known about it. Any thread.</summary>
@@ -121,6 +170,7 @@ public sealed class DocumentStore : IDisposable
             record = _state.Documents.FirstOrDefault(item => string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase)) ?? Add(path);
             record.Devices.Add(deviceKey);
             record.UsedAt = _now();
+            _seen[record.Id] = Look(record);
             Save();
         }
 
@@ -203,6 +253,7 @@ public sealed class DocumentStore : IDisposable
                 }
 
                 Note(record, hash, deviceKey, from);
+                _seen[record.Id] = Look(record);
                 Save();
                 return (state, hash);
             }
@@ -232,6 +283,7 @@ public sealed class DocumentStore : IDisposable
                     if ((File.Exists(record.Path) ? Hash(record.Path) : null) != pending.Over) copy = SaveBeside(record, Kept(pending.File), pending.From);
                     else if (!Replace(record, Kept(pending.File), pending.DeviceKey)) continue;
                     record.Pending = null;
+                    _seen[record.Id] = Look(record);
                     Delete(Kept(pending.File));
                     settled.Add((record, copy));
                 }
@@ -258,12 +310,14 @@ public sealed class DocumentStore : IDisposable
             {
                 if (!Replace(record, copy, null)) return false;
                 if (record.Pending is { } pending) { Delete(Kept(pending.File)); record.Pending = null; }
+                _seen[record.Id] = Look(record);
                 Save();
             }
             finally { Delete(copy); }
         }
 
         Changed?.Invoke();
+        Edited?.Invoke(Find(id)!);
         return true;
     }
 

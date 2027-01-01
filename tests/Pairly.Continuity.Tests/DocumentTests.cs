@@ -223,4 +223,71 @@ public sealed class DocumentTests : IDisposable
         Assert.Equal([ChoiceKinds.Document, ChoiceKinds.Stream], options.Select(option => option.Kind));
         Assert.DoesNotContain(AppMatcher.Options(activity with { Document = null }, Platforms.Windows, Platforms.Android, [], true), option => option.Kind == ChoiceKinds.Document);
     }
+
+    [Fact]
+    public void OnlyAChangeMadeHereIsToldToTheDevice()
+    {
+        var path = NewFile();
+        var id = _store.Share(path, "tab").Id;
+        var edits = 0;
+        _store.Edited += _ => edits++;
+        _store.FindEdits();
+        Update(id, "from the tablet", DocumentStore.Hash(path));
+        _store.FindEdits();
+        Assert.Equal(0, edits);
+
+        File.WriteAllText(path, "and then from this PC");
+        _store.FindEdits();
+        _store.FindEdits();
+        Assert.Equal(1, edits);
+
+        // A change that waited and goes in is the device's own too.
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) Update(id, "again from the tablet", DocumentStore.Hash(path));
+        _store.ApplyPending();
+        _store.FindEdits();
+        Assert.Equal(1, edits);
+
+        Assert.True(_store.Restore(id, _store.Find(id)!.Versions[0]));
+        Assert.Equal(2, edits);
+    }
+
+    [Fact]
+    public void TheLiveWindowKnowsTheNewestAndTheStateBefore()
+    {
+        var path = NewFile();
+        var record = _store.Share(path, "tab");
+        Assert.Null(_store.Before(record));
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Update(record.Id, "two", DocumentStore.Hash(path));
+            Assert.Equal("two", File.ReadAllText(_store.Newest(record)!));
+            Assert.Equal("one", File.ReadAllText(_store.Before(record)!));
+        }
+
+        _store.ApplyPending();
+        Assert.Equal("two", File.ReadAllText(_store.Newest(record)!));
+        Assert.Equal("one", File.ReadAllText(_store.Before(record)!));
+    }
+
+    [Theory]
+    [InlineData("/C/Notes/Sheet 4.pdf", @"C:\Notes\Sheet 4.pdf")]
+    [InlineData("Report.pdf", null)]
+    [InlineData("/server/share/a.pdf", null)]
+    public void AcrobatWritesPathsItsOwnWay(string text, string? path) => Assert.Equal(path, DocumentFinder.FromAcrobat(text));
+
+    [Fact]
+    public void TheButtonGoesWhereTheTitleBarIsEmpty()
+    {
+        const int width = 60, height = 4;
+        var bar = Enumerable.Repeat(0x202020, width * height).ToArray();
+        // An icon near the right end, a tab on the left.
+        foreach (var x in new[] { 50, 51, 52, 5, 6, 7 }) bar[2 * width + x] = 0xFFFFFF;
+        Assert.Equal(30, TitleBarSpace.Find(bar, width, height, 20));
+        Assert.Equal(8, TitleBarSpace.Find(bar, width, height, 42));
+        Assert.Equal(-1, TitleBarSpace.Find(bar, width, height, 43));
+        // A background that slowly changes is still one; a hard edge is not.
+        for (var i = 0; i < bar.Length; i++) bar[i] = 0x010101 * (i % width) + (i % width < 30 ? 0 : 0x404040);
+        Assert.Equal(40, TitleBarSpace.Find(bar, width, height, 20));
+        Assert.Equal(-1, TitleBarSpace.Find(bar, width, height, 31));
+    }
 }
