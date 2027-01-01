@@ -61,6 +61,17 @@ All HTTP management and content endpoints are loopback-only. Principal routes in
 
 The only LAN HTTP upgrade allowed is HTTPS `/ws/v1/session`; phones connect to it through certificate-pinned WSS.
 
+## Pairly Remote
+
+The optional Windows service answers on HTTPS port 7820 before anyone has signed in, to private, Tailscale and loopback addresses only. Its certificate is its own, not Pairly's. The phone gets the fingerprint from the QR code on the PC: `pairly://remote?v=1&name=&ip=&port=&fp=&code=`, with up to five comma-separated addresses in `ip`. The code works once, for five minutes, and ends after five wrong attempts.
+
+- `POST /v1/enroll` (`secret`, `name`, `publicKey`, optional `replaces`) returns `id` and `token`. Everything else needs `Authorization: Pairly <id>:<token>`.
+- `GET /v1/state` returns `state` (`signin`, `locked`, `unlocked`), `key` and `version`. `key` is encrypted for the phone's keystore key (RSA-OAEP with SHA-1) and opens the password kept on the PC. It changes after every use.
+- `POST /v1/unlock` (`key`, decrypted) returns `outcome`: `done`, `already`, `password` (Windows no longer accepts it), `refused`, `no-screen`, `key` or `busy`.
+- `POST /v1/power` (`action`: `off` or `restart`).
+
+Five failures block an address for 15 minutes (429). 401 means the phone was removed on the PC.
+
 ## Optional Continue extension
 
 A configured desktop advertises `continuityVersion = 1` in `session.ready`. Older peers can ignore it. An authenticated physical phone sends `continuity.v1` with an inner version-1 envelope containing type, sender deviceId, id, timestamp and payload. The initial hello declares handoff participation. The PC replies with access flags. Changes to participation or grants take effect during the session.
@@ -70,3 +81,5 @@ The existing SLK1 listener on 7819 accepts kind 6 on encrypted connections using
 `pc.control` carries `state`, sound and media actions, `lock`, `sleep`, `shutdown` and `restart`. `pc.state` answers with the volume and, from PCs that also know `restart` and `screens`, `locked`. `pc.view` with target `screens` (`selected`, `have`) is answered by `pc.views` with `locked`, a few program names in `windows`, and `screens`: per monitor its `key`, size, picture `id` and the picture, which is left out when its id is in `have`. Keys are `desktop` for the main monitor and `desktop:1`, `desktop:2` for the others; `pc.view` with a key as target streams that monitor.
 
 The browser endpoint is `ws://127.0.0.1:7816/continuity/browser`. It accepts extension origins only and requires a per-browser approval token. Optional Android wake relays use authenticated LAN requests on UDP 7840.
+
+Access flag 4096 was the sign-in over Remote Desktop. It is no longer used and must not be given a new meaning.

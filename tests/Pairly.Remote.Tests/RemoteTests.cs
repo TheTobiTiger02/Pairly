@@ -92,6 +92,12 @@ public sealed class RemoteTests : IAsyncLifetime
     }
 
     [Fact]
+    public void A_phone_looks_at_home_first_then_over_Tailscale_then_anywhere_else() => Assert.Equal(
+        ["192.168.1.4", "100.64.0.2", "172.25.48.1"],
+        Store.Order(new[] { ("172.25.48.1", false), ("169.254.3.4", false), ("100.64.0.2", false), ("192.168.1.4", true), ("8.8.8.8", true) }
+            .Select(item => (IPAddress.Parse(item.Item1), item.Item2))));
+
+    [Fact]
     public async Task APairedPhoneUnlocksAndEachKeyWorksOnce()
     {
         await PairAsync();

@@ -13,12 +13,12 @@ internal static class Program
     {
         try
         {
-            if (arguments is not (["service"] or ["setup"] or [])) Native.AttachConsole(uint.MaxValue);
+            if (arguments is not (["service"] or ["setup"] or [])) Native.UseConsole();
             switch (arguments)
             {
-                case ["setup"] when IsAdministrator: SetupWindow.Open(); return 0;
+                case ["setup"] when IsAdministrator && string.Equals(Environment.ProcessPath, Installer.Program, StringComparison.OrdinalIgnoreCase): ShowWindow(); return 0;
                 // Started by a double-click: installs, and goes on with the installed copy, which only administrators can change.
-                case [] when IsAdministrator:
+                case [] or ["setup"] when IsAdministrator:
                     Installer.Install();
                     using (var window = Process.Start(new ProcessStartInfo(Installer.Program, ["setup"]) { WorkingDirectory = Installer.Folder })!) Native.AllowSetForegroundWindow((uint)window.Id);
                     return 0;
@@ -43,11 +43,15 @@ internal static class Program
             if (WindowsServiceHelpers.IsWindowsService()) throw;
             // 1223: the user said no when Windows asked for permission.
             if (ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }) return 1;
-            if (arguments is [] or ["setup"]) System.Windows.MessageBox.Show(ex.Message, "Pairly Remote", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            if (arguments is [] or ["setup"]) Native.ShowError(ex.Message);
             else Console.Error.WriteLine(ex.Message);
             return 1;
         }
     }
+
+    /// <summary>On its own, so that nothing else here loads WPF. Only the installed copy has the files it needs.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void ShowWindow() => SetupWindow.Open();
 
     private static bool IsAdministrator => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 

@@ -60,9 +60,11 @@ internal static class Store
     public static string Fingerprint(X509Certificate2 certificate) => certificate.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
 
     /// <summary>Where a phone finds this PC: the home network first, then Tailscale.</summary>
-    public static string[] Addresses() => NetworkInterface.GetAllNetworkInterfaces()
+    public static string[] Addresses() => Order(NetworkInterface.GetAllNetworkInterfaces()
         .Where(card => card.OperationalStatus == OperationalStatus.Up && card.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-        .SelectMany(card => card.GetIPProperties() is var ip ? ip.UnicastAddresses.Select(item => (item.Address, Routed: ip.GatewayAddresses.Any(gate => gate.Address.AddressFamily == AddressFamily.InterNetwork && !gate.Address.Equals(System.Net.IPAddress.Any)))) : [])
+        .SelectMany(card => card.GetIPProperties() is var ip ? ip.UnicastAddresses.Select(item => (item.Address, Routed: ip.GatewayAddresses.Any(gate => gate.Address.AddressFamily == AddressFamily.InterNetwork && !gate.Address.Equals(System.Net.IPAddress.Any)))) : []));
+
+    internal static string[] Order(IEnumerable<(System.Net.IPAddress Address, bool Routed)> found) => found
         .Where(item => item.Address.AddressFamily == AddressFamily.InterNetwork && Guard.IsHome(item.Address) && !item.Address.ToString().StartsWith("169.254.", StringComparison.Ordinal))
         .Select(item => (Text: item.Address.ToString(), Rank: item.Routed ? 0 : item.Address.GetAddressBytes()[0] == 100 ? 1 : 2))
         .OrderBy(item => item.Rank).Select(item => item.Text).Distinct().Take(5).ToArray();

@@ -85,6 +85,15 @@ internal static unsafe partial class Native
 
     /// <summary>Lets a program without a console of its own write to the one it was started from.</summary>
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AttachConsole(uint process);
+    [LibraryImport("kernel32.dll")] private static partial nint GetStdHandle(int which);
+    [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)] private static partial int MessageBox(nint owner, string text, string title, uint kind);
+
+    /// <summary>Without WPF: loading that in a program that ends without a window crashes it on the way out.</summary>
+    public static void ShowError(string text) => MessageBox(0, text, "Pairly Remote", 0x10010); // error, in front
+
+    /// <summary>Lets a window program write to the console it was started from, unless its output already goes into a file.</summary>
+    public static void UseConsole() { if (GetStdHandle(-11) is 0 or -1) AttachConsole(uint.MaxValue); }
+
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AllowSetForegroundWindow(uint process);
     [LibraryImport("kernel32.dll")] private static partial uint WTSGetActiveConsoleSessionId();
     [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
