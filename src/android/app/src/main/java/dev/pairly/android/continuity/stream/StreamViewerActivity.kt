@@ -42,6 +42,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import dev.pairly.android.R
+import dev.pairly.android.continuity.handoff.HandoffEngine
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.protocol.Activity as ContinuityActivity
 import dev.pairly.android.continuity.protocol.MediaActions
@@ -95,6 +96,7 @@ class StreamViewerActivity : Activity() {
     private lateinit var modeButton: TextView
     private lateinit var fitButton: TextView
     private lateinit var keysButton: TextView
+    private lateinit var hereButton: TextView
     private lateinit var screenButton: TextView
     private var screen = RemoteViews.DESKTOP
 
@@ -372,6 +374,7 @@ class StreamViewerActivity : Activity() {
             fitButton = pill(tr(R.string.viewer_fit)) { toggleFit() }
             keysButton = pill(tr(R.string.viewer_keys)) { showKeys() }
             screenButton = pill("") { chooseScreen() }
+            hereButton = pill(tr(R.string.continue_here)) { HandoffEngine.continueInFront() }
             addView(HorizontalScrollView(context).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(LinearLayout(context).apply {
@@ -380,6 +383,7 @@ class StreamViewerActivity : Activity() {
                     addView(pill(tr(R.string.viewer_keyboard)) { toggleKeyboard() })
                     addView(keysButton)
                     addView(screenButton)
+                    addView(hereButton)
                     addView(fitButton)
                     addView(pill(tr(R.string.viewer_rotate)) { rotate() })
                     addView(pill(tr(R.string.action_more)) { showViewMenu() })
@@ -793,6 +797,7 @@ class StreamViewerActivity : Activity() {
         val page = PcScreens.page.value
         fitButton.visibility = if (desktop) View.GONE else View.VISIBLE
         keysButton.visibility = if (desktop) View.VISIBLE else View.GONE
+        hereButton.visibility = if (desktop && dev.pairly.android.continuity.sharing(this)) View.VISIBLE else View.GONE
         screenButton.visibility = if (desktop && page.screens.size > 1) View.VISIBLE else View.GONE
         screenButton.text = screenName(screen)
     }

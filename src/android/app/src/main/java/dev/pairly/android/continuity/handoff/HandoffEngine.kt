@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import dev.pairly.android.R
 import dev.pairly.android.continuity.ContinuitySettings
 import dev.pairly.android.continuity.apps.AppCatalog
@@ -317,6 +318,23 @@ object HandoffEngine {
             } else {
                 pull(sourceDeviceId, activity.id, activity.title, HandoffModes.AUTO, choice)
             }
+        }
+    }
+
+    /** What the PC shows in front, continued in an app of this phone. Says so when there is no more than the app itself to open. */
+    fun continueInFront() {
+        val context = appContext ?: return
+        val pc = Link.peers.value.firstOrNull { it.kind == "pc" } ?: return
+        fun say(text: Int) = Toast.makeText(context, context.tr(text), Toast.LENGTH_LONG).show()
+        val activity = InFront.of(pc.activities) ?: return say(R.string.ho_nothing_pc)
+        if (activity.kind == ActivityKind.WindowStream && InFront.isBrowser(activity)) return say(R.string.front_extension)
+        scope.launch {
+            // Its picture is already here; a second stream of the window would be no step further.
+            val remembered = Choices.remembered(activity, pc.deviceId, Link.deviceId)?.takeIf { it.kind != ChoiceKinds.STREAM }
+            val choice = remembered ?: Choices.options(activity, Link.deviceId)?.options?.firstOrNull { it.kind != ChoiceKinds.STREAM }
+                ?: return@launch say(R.string.front_none)
+            if (activity.kind == ActivityKind.WindowStream) say(R.string.front_app_only)
+            pull(pc.deviceId, activity.id, activity.title, HandoffModes.AUTO, choice)
         }
     }
 
