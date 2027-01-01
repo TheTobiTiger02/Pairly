@@ -13,8 +13,15 @@ internal static class Program
     {
         try
         {
+            if (arguments is not (["service"] or ["setup"] or [])) Native.AttachConsole(uint.MaxValue);
             switch (arguments)
             {
+                case ["setup"] when IsAdministrator: SetupWindow.Open(); return 0;
+                // Started by a double-click: installs, and goes on with the installed copy, which only administrators can change.
+                case [] when IsAdministrator:
+                    Installer.Install();
+                    Process.Start(new ProcessStartInfo(Installer.Program, ["setup"]) { WorkingDirectory = Installer.Folder })?.Dispose();
+                    return 0;
                 case ["service"] when WindowsServiceHelpers.IsWindowsService():
                     await ServeAsync();
                     return 0;
@@ -25,16 +32,19 @@ internal static class Program
                     foreach (var phone in (await AskAsync(new("list"))).Phones ?? []) Console.WriteLine($"{phone.Id}  {phone.Name}  {phone.User}  {phone.Added:d}");
                     return 0;
                 case ["remove", var id] when IsAdministrator: return (await AskAsync(new("remove", Id: id))).Error is null ? 0 : 1;
-                case ["install" or "uninstall"]:
+                case [] or ["setup" or "install" or "uninstall"]:
                     // Windows asks for permission, and the same starts again with it.
                     using (var again = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments) { UseShellExecute = true, Verb = "runas" })) { await again!.WaitForExitAsync(); return again.ExitCode; }
-                default: Console.WriteLine("PairlyRemote install | uninstall | add | list | remove <id>   (as administrator)"); return 2;
+                default: Console.WriteLine("PairlyRemote [setup | install | uninstall | add | list | remove <id>]   (as administrator)"); return 2;
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (WindowsServiceHelpers.IsWindowsService()) throw;
-            Console.Error.WriteLine(ex.Message);
+            // 1223: the user said no when Windows asked for permission.
+            if (ex is System.ComponentModel.Win32Exception { NativeErrorCode: 1223 }) return 1;
+            if (arguments is [] or ["setup"]) System.Windows.MessageBox.Show(ex.Message, "Pairly Remote", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            else Console.Error.WriteLine(ex.Message);
             return 1;
         }
     }

@@ -12,9 +12,12 @@ internal static class Installer
     private const string Class = @"SOFTWARE\Classes\CLSID\" + AddOn;
     private const string Listed = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PairlyRemote";
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Pairly Remote");
-    private static string Program => Path.Combine(Folder, "PairlyRemote.exe");
+    public static string Program => Path.Combine(Folder, "PairlyRemote.exe");
 
-    public static bool IsInstalled => Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service) is not null;
+    private static bool IsInstalled
+    {
+        get { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service); return key is not null; }
+    }
 
     public static void Install()
     {
@@ -24,6 +27,8 @@ internal static class Installer
             Directory.CreateDirectory(Folder);
             var own = Environment.ProcessPath!;
             if (!string.Equals(own, Program, StringComparison.OrdinalIgnoreCase)) Copy(own, Program);
+            foreach (var name in typeof(Installer).Assembly.GetManifestResourceNames().Where(item => item.StartsWith("window/", StringComparison.Ordinal)))
+                Put(name, Path.Combine(Folder, name["window/".Length..]));
             Store.Prepare();
 
             // The path in quotes, or Windows would try "C:\Program.exe" first.
@@ -81,11 +86,8 @@ internal static class Installer
     /// <summary>The file is named after its content: a sign-in screen that is open right now keeps the old one in use.</summary>
     private static void RegisterAddOn()
     {
-        using var source = typeof(Installer).Assembly.GetManifestResourceStream("PairlyUnlock.dll") ?? throw new InvalidOperationException("The sign-in add-on is missing from this build.");
-        var bytes = new byte[source.Length];
-        source.ReadExactly(bytes);
-        var path = Path.Combine(Folder, $"PairlyUnlock-{Convert.ToHexString(SHA256.HashData(bytes), 0, 4)}.dll");
-        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) File.WriteAllBytes(path, bytes);
+        var path = Path.Combine(Folder, $"PairlyUnlock-{Convert.ToHexString(SHA256.HashData(Carried("PairlyUnlock.dll")), 0, 4)}.dll");
+        Put("PairlyUnlock.dll", path);
         using (var server = Registry.LocalMachine.CreateSubKey(Class + @"\InprocServer32"))
         {
             server.SetValue("", path);
@@ -95,6 +97,20 @@ internal static class Installer
         using (var provider = Registry.LocalMachine.CreateSubKey(Providers)) provider.SetValue("", "Pairly Unlock");
         foreach (var old in Directory.GetFiles(Folder, "PairlyUnlock-*.dll"))
             if (!string.Equals(old, path, StringComparison.OrdinalIgnoreCase)) Remove(old);
+    }
+
+    private static byte[] Carried(string name)
+    {
+        using var source = typeof(Installer).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"{name} is missing from this build.");
+        var bytes = new byte[source.Length];
+        source.ReadExactly(bytes);
+        return bytes;
+    }
+
+    private static void Put(string name, string path)
+    {
+        var bytes = Carried(name);
+        if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) File.WriteAllBytes(path, bytes);
     }
 
     private static void Copy(string from, string to)

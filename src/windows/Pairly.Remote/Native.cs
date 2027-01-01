@@ -27,6 +27,23 @@ internal static unsafe partial class Native
         return Ask(session, 25 /* WTSSessionInfoEx */, static (data, size) => size >= 20 && *(int*)data == 1 && *(int*)(data + 16) == 1) is true ? PcState.Unlocked : PcState.Locked;
     }
 
+    /// <summary>Who is signed in at the PC's own display. The administrator who allowed the setup may be someone else.</summary>
+    public static (string Sid, string Name)? ConsoleUser
+    {
+        get
+        {
+            var session = ConsoleSession;
+            if (Text(session, 5 /* WTSUserName */) is not { Length: > 0 } name || Text(session, 7 /* WTSDomainName */) is not { } domain) return null;
+            return (((SecurityIdentifier)new NTAccount(domain, name).Translate(typeof(SecurityIdentifier))).Value, $@"{domain}\{name}");
+        }
+    }
+
+    private static string? Text(uint session, int what)
+    {
+        if (!WTSQuerySessionInformation(0, session, what, out var data, out _)) return null;
+        try { return Marshal.PtrToStringUni(data); } finally { WTSFreeMemory(data); }
+    }
+
     private static bool? Ask(uint session, int what, Func<nint, uint, bool> read)
     {
         if (!WTSQuerySessionInformation(0, session, what, out var data, out var size)) return null;
@@ -66,6 +83,8 @@ internal static unsafe partial class Native
         finally { CloseHandle(process); }
     }
 
+    /// <summary>Lets a program without a console of its own write to the one it was started from.</summary>
+    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AttachConsole(uint process);
     [LibraryImport("kernel32.dll")] private static partial uint WTSGetActiveConsoleSessionId();
     [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WTSQuerySessionInformation(nint server, uint session, int what, out nint data, out uint size);
