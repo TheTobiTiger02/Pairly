@@ -1,0 +1,4 @@
+LIBRARY PairlyUnlock
+EXPORTS
+  DllCanUnloadNow PRIVATE
+  DllGetClassObject PRIVATE

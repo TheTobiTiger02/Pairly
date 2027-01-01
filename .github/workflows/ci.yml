@@ -20,6 +20,8 @@ jobs:
         run: dotnet run --project tests/Pairly.Tests/Pairly.Tests.csproj --configuration Release --no-build
       - name: Test continuity
         run: dotnet test tests/Pairly.Continuity.Tests --configuration Release --no-build
+      - name: Test unlocking
+        run: dotnet test tests/Pairly.Remote.Tests --configuration Release --no-build
       - name: Test browser handoff
         run: node --test tests/browser-extension/*.cjs
       - name: Render every page and click through setup (fails on broken XAML or flows)

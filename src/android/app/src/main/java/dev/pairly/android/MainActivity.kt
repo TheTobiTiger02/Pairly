@@ -250,7 +250,9 @@ class MainActivity : ComponentActivity(), FeatureActions {
             .startScan()
             .addOnSuccessListener { barcode ->
                 val link = PairingLink.parse(barcode.rawValue)
-                if (link != null) onLink(link) else onInvalid()
+                // The code that sets up unlocking goes the same way as one the camera app read.
+                if (dev.pairly.android.continuity.link.RemoteLink.parse(barcode.rawValue) != null) incomingPairingLink = barcode.rawValue
+                else if (link != null) onLink(link) else onInvalid()
             }
             // The scanner module can still be downloading or the camera busy; code entry stays available.
             .addOnFailureListener {
@@ -368,11 +370,6 @@ class MainActivity : ComponentActivity(), FeatureActions {
     override fun onPause() {
         MirrorConsentGate.onAppHidden()
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) dev.pairly.android.continuity.remote.WindowsSession.disconnect()
-        super.onDestroy()
     }
 
     override fun onStop() {

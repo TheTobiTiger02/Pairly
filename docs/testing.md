@@ -40,6 +40,7 @@ Use `docs/release-validation.md` as the evidence sheet. A private release is not
 - a 30-minute hardware-H.264 5 GHz mirror run with rotation, congestion recovery, and measured median/p95 control latency;
 - Windows at 980×640 and wider, 100/150/200% scaling, light/dark/high contrast, keyboard focus, and reduced motion, plus the custom title bar (drag, double-click maximize, Snap Layouts on the maximize button) and the solid background that replaces Mica before Windows 11 22H2;
 - Android API 26, 29, 33, 34, and 36 on phone/tablet widths, 200% fonts, TalkBack, permission denial, and recovery;
+- Pairly Remote: install, set up a phone, unlock after a cold start and when locked, a wrong password, update over an older version, uninstall;
 - Android Remote: turn on through UpSnap, restart, turn off and ten minutes of staying off, a locked PC, and a second monitor;
 - successful Windows MSIX and Android APK signature verification.
 

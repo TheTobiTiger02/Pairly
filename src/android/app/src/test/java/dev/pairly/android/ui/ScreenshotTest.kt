@@ -237,6 +237,14 @@ class ScreenshotTest(private val case: Case) {
         Screen { RemoteContent(away.copy(power = PcPower.State.TurningOn(android.os.SystemClock.elapsedRealtime() - 60_000, 41, isOn = true)), {}) }
     }
     @Test fun remoteLocked() = capture("remote-locked") { Screen { RemoteContent(ready.copy(screens = screens.copy(locked = true, screens = emptyList())), {}) } }
+    @Test fun remoteLockedUnlock() = capture("remote-locked-unlock") { Screen { RemoteContent(ready.copy(canUnlock = true, screens = screens.copy(locked = true, screens = emptyList())), {}) } }
+    @Test fun remoteAtSignIn() = capture("remote-at-sign-in") { Screen { RemoteContent(away.copy(canUnlock = true, session = dev.pairly.android.continuity.link.PcHelper.Session.SignIn), {}) } }
+    @Test fun remoteStartedNeedsUnlock() = capture("remote-started-needs-unlock") {
+        Screen { RemoteContent(away.copy(canUnlock = true, power = PcPower.State.TurningOn(android.os.SystemClock.elapsedRealtime() - 41_000, 41, isOn = true, session = dev.pairly.android.continuity.link.PcHelper.Session.SignIn)), {}) }
+    }
+    @Test fun remoteSigningIn() = capture("remote-signing-in") {
+        Screen { RemoteContent(away.copy(canUnlock = true, power = PcPower.State.TurningOn(android.os.SystemClock.elapsedRealtime() - 45_000, 41, isOn = true, session = dev.pairly.android.continuity.link.PcHelper.Session.Unlocked)), {}) }
+    }
     @Test fun remoteCameBack() = capture("remote-came-back") { Screen { RemoteContent(away.copy(power = PcPower.State.CameBack(noon - 300_000)), {}) } }
     @Test fun remoteOlderPc() = capture("remote-older-pc") { Screen { RemoteContent(ready.copy(pc = PcStatePayload(volume = 0.4), screens = dev.pairly.android.continuity.remote.PcScreens.Page()), {}) } }
     @Test fun remoteNotAllowed() = capture("remote-not-allowed") { Screen { RemoteContent(RemoteState(true, 0), {}) } }

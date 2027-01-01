@@ -21,6 +21,7 @@ object ContinuityNotifications {
     const val PROMPT_ID = 722
     private const val RESULT_ID = 723
     private const val SUGGESTION_ID = 724
+    private const val UNLOCK_ID = 725
     private const val CHANNEL_CONTINUE = "continue"
     private const val CHANNEL_RESULTS = "results"
 
@@ -79,6 +80,22 @@ object ContinuityNotifications {
             .build()
         context.getSystemService(NotificationManager::class.java).notify(PROMPT_ID, notification)
     }
+
+    /** The PC has started and waits at its sign-in screen; the fingerprint is asked for once Pairly is open. */
+    fun unlock(context: Context) {
+        ensureChannels(context)
+        val open = Intent(context, dev.pairly.android.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val notification = Notification.Builder(context, CHANNEL_CONTINUE)
+            .setSmallIcon(R.drawable.ic_continuity)
+            .setContentTitle(context.tr(R.string.unlock_ready_title))
+            .setContentText(context.tr(R.string.unlock_ready_text))
+            .setContentIntent(PendingIntent.getActivity(context, 13, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+            .setAutoCancel(true)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(UNLOCK_ID, notification)
+    }
+
+    fun cancelUnlock(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(UNLOCK_ID)
 
     /** "Continue X from your PC?" with a one-tap action, shown when the phone is picked up. */
     /** Offers [activity] from [pc]; it goes away by itself after [lastsMs] (a minute: offered on unlock, while looking). */

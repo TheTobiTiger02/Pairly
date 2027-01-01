@@ -12,8 +12,9 @@ using Pairly.Server;
 
 namespace Pairly.Continuity;
 
+/// <summary>4096 was the sign-in over Remote Desktop. Phones may still have it saved, so it must not come to mean something else.</summary>
 [Flags]
-public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256, Desktop = 512, Library = 1024, Discovery = 2048, SignIn = 4096 }
+public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256, Desktop = 512, Library = 1024, Discovery = 2048 }
 
 public sealed class ContinuityOptions
 {

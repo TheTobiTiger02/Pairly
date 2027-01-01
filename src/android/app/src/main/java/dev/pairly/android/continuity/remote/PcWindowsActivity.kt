@@ -120,7 +120,6 @@ internal fun PcWindowsContent(page: RemoteViews.Page, onOpen: (String) -> Unit, 
     ) {
         val wide: (@Composable () -> Unit) -> Unit = { content -> item(span = { GridItemSpan(maxLineSpan) }) { content() } }
         page.error?.let { error -> wide { Notice(error, stringResource(R.string.action_try_again), onReload) } }
-        if (page.signIn) wide { Notice(stringResource(R.string.views_sign_in), stringResource(R.string.views_sign_in_action), onReload) }
         if (page.loading) wide {
             Row(Modifier.padding(vertical = Space.xl), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

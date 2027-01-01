@@ -38,30 +38,33 @@ data class PairingLink(
 
         /** Returns null for anything that is not a complete, well-formed version 1 link. */
         fun parse(text: String?): PairingLink? {
-            if (text.isNullOrBlank()) return null
-            val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null
-            if (!SCHEME.equals(uri.scheme, ignoreCase = true) || !HOST.equals(uri.host, ignoreCase = true)) return null
-
-            val query = uri.rawQuery ?: return null
-            val parameters = query.split('&').mapNotNull { part ->
-                val separator = part.indexOf('=')
-                if (separator <= 0) return@mapNotNull null
-                val key = part.substring(0, separator)
-                val value = runCatching { URLDecoder.decode(part.substring(separator + 1), "UTF-8") }.getOrNull()
-                    ?: return@mapNotNull null
-                key to value
-            }.toMap()
-
-            if (parameters["v"] != "1") return null
+            val parameters = parameters(text, HOST) ?: return null
             val hostId = parameters["id"]?.takeIf { hostIdPattern.matches(it) } ?: return null
             val port = parameters["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
             val fingerprint = parameters["fp"]?.lowercase()?.takeIf { fingerprintPattern.matches(it) } ?: return null
             val code = parameters["code"]?.takeIf { codePattern.matches(it) } ?: return null
-            val addresses = parameters["ip"].orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (addresses.isEmpty() || addresses.any { !ipv4Pattern.matches(it) }) return null
+            val addresses = addresses(parameters["ip"]) ?: return null
             val name = parameters["name"].orEmpty().trim().take(64).ifBlank { "Windows PC" }
 
             return PairingLink(hostId, name, port, fingerprint, code, addresses)
         }
+
+        /** What a version 1 `pairly://host?...` link says. */
+        internal fun parameters(text: String?, host: String): Map<String, String>? {
+            if (text.isNullOrBlank()) return null
+            val uri = runCatching { URI(text.trim()) }.getOrNull() ?: return null
+            if (!SCHEME.equals(uri.scheme, ignoreCase = true) || !host.equals(uri.host, ignoreCase = true)) return null
+            val query = uri.rawQuery ?: return null
+            return query.split('&').mapNotNull { part ->
+                val separator = part.indexOf('=')
+                if (separator <= 0) return@mapNotNull null
+                val value = runCatching { URLDecoder.decode(part.substring(separator + 1), "UTF-8") }.getOrNull()
+                    ?: return@mapNotNull null
+                part.substring(0, separator) to value
+            }.toMap().takeIf { it["v"] == "1" }
+        }
+
+        internal fun addresses(text: String?): List<String>? =
+            text.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.takeIf { all -> all.isNotEmpty() && all.all(ipv4Pattern::matches) }
     }
 }

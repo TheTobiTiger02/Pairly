@@ -6,6 +6,7 @@ import dev.pairly.android.R
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.link.LinkDiagnostics
 import dev.pairly.android.continuity.link.LinkPhase
+import dev.pairly.android.continuity.link.PcHelper
 import dev.pairly.android.continuity.link.UpSnap
 import dev.pairly.android.continuity.link.UpSnapClient
 import dev.pairly.android.continuity.link.WakeOnLan
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,9 +39,13 @@ object PcPower {
 
         /**
          * Waiting for the PC since [since] (elapsed time). [usual] is how many seconds it took last time,
-         * [isOn] that UpSnap reaches it although Pairly there doesn't answer yet, [note] what went wrong on the way.
+         * [isOn] that UpSnap or the helper there reaches it although Pairly doesn't answer yet, [note] what went wrong on the way,
+         * [session] what the helper says about Windows.
          */
-        data class TurningOn(val since: Long, val usual: Int? = null, val isOn: Boolean = false, val note: Int? = null, val restart: Boolean = false) : State
+        data class TurningOn(val since: Long, val usual: Int? = null, val isOn: Boolean = false, val note: Int? = null, val restart: Boolean = false,
+            val session: PcHelper.Session? = null) : State {
+            val needsUnlock: Boolean get() = session == PcHelper.Session.SignIn || session == PcHelper.Session.Locked
+        }
         data class TurningOff(val restart: Boolean) : State
         data class Failed(val reason: Int) : State
 
@@ -61,6 +67,10 @@ object PcPower {
     private val stateFlow = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = stateFlow.asStateFlow()
     private var job: Job? = null
+    private var app: Context? = null
+
+    /** Windows accepted the sign-in; Pairly there starts in a moment. */
+    internal fun onUnlocked() = stateFlow.update { if (it is State.TurningOn) it.copy(session = PcHelper.Session.Unlocked) else it }
 
     fun canTurnOn(context: Context): Boolean = UpSnap.isSetUp(context) || WakeOnLan.canWake(context)
 
@@ -72,6 +82,7 @@ object PcPower {
 
     fun cancel() {
         job?.cancel()
+        app?.let(ContinuityNotifications::cancelUnlock)
         stateFlow.value = State.Idle
     }
 
@@ -84,7 +95,7 @@ object PcPower {
     fun turnOn(context: Context) {
         val app = context.applicationContext
         prefs(app).edit().remove("offAt").apply()
-        work {
+        work(app) {
             val waiting = State.TurningOn(SystemClock.elapsedRealtime(), usual(app))
             stateFlow.value = waiting
             var upSnap: UpSnapClient? = null
@@ -111,14 +122,23 @@ object PcPower {
 
     fun turnOff(context: Context, restart: Boolean = false) {
         val app = context.applicationContext
-        work {
+        work(app) {
             val asked = System.currentTimeMillis()
             stateFlow.value = State.TurningOff(restart)
-            PcControl.send(if (restart) PcControlActions.RESTART else PcControlActions.SHUTDOWN)
+            val connected = Link.isReady
+            if (connected) PcControl.send(if (restart) PcControlActions.RESTART else PcControlActions.SHUTDOWN)
+            else try { PcHelper.power(app, restart) } catch (e: PcHelper.Failure) {
+                stateFlow.value = State.Failed(if (e.problem == PcHelper.Problem.Removed) R.string.unlock_removed else R.string.unlock_unreachable)
+                return@work
+            }
             val edit = prefs(app).edit()
             if (restart) edit.remove("offAt") else edit.putLong("offAt", asked)
             edit.commit()
-            if (withTimeoutOrNull(90_000) { Link.status.first { it.phase == LinkPhase.Offline } } == null) {
+            val went = withTimeoutOrNull(90_000) {
+                if (connected) Link.status.first { it.phase == LinkPhase.Offline }
+                else while (isOn(app)) delay(2_000)
+            }
+            if (went == null) {
                 prefs(app).edit().remove("offAt").apply()
                 stateFlow.value = State.Failed(R.string.power_still_on)
                 return@work
@@ -141,7 +161,8 @@ object PcPower {
      * unnoticed. UpSnap sees it on the network.
      */
     private suspend fun watchStaysOff(app: Context, offAt: Long) {
-        val setup = UpSnap.setup(app) ?: return
+        val setup = UpSnap.setup(app)
+        if (setup == null && !PcHelper.isSetUp(app)) return
         var upSnap: UpSnapClient? = null
         var wasOff = false
         while (System.currentTimeMillis() - offAt < WATCH_MS) {
@@ -149,8 +170,7 @@ object PcPower {
             // Gone once the PC connected again, which has said so already, or was turned on from here.
             if (prefs(app).getLong("offAt", 0) != offAt) return
             try {
-                val client = upSnap ?: UpSnap.connect(setup).also { upSnap = it }
-                val online = client.device(setup.deviceId).online
+                val online = if (setup == null) isOn(app) else (upSnap ?: UpSnap.connect(setup).also { upSnap = it }).device(setup.deviceId).online
                 if (!online) wasOff = true
                 else if (wasOff) return cameBack(app, offAt)
             } catch (_: IOException) {
@@ -159,16 +179,33 @@ object PcPower {
         }
     }
 
+    private suspend fun isOn(app: Context): Boolean = try { PcHelper.look(app); true } catch (e: PcHelper.Failure) { e.problem != PcHelper.Problem.Unreachable }
+
+    /** Asks the helper how far Windows is. False when there is no point in asking again. */
+    private suspend fun askHelper(app: Context, elapsed: Int): Boolean {
+        val session = try { PcHelper.look(app).session } catch (e: PcHelper.Failure) { return e.problem != PcHelper.Problem.Removed }
+        val before = stateFlow.value as? State.TurningOn ?: return false
+        // Unlocked from here a moment ago: the answer may still be from before.
+        if (before.session == PcHelper.Session.Unlocked && session != PcHelper.Session.Unlocked) return true
+        val now = before.copy(isOn = true, session = session, note = null)
+        if (!stateFlow.compareAndSet(before, now) || !now.needsUnlock || before.needsUnlock) return true
+        if (elapsed in 5..WAIT_S) prefs(app).edit().putInt("usual", elapsed).apply()
+        if (!dev.pairly.android.features.mirror.MirrorConsentGate.isAppVisible) ContinuityNotifications.unlock(app)
+        return true
+    }
+
     private suspend fun waitForPc(app: Context, client: UpSnapClient?, deviceId: String?, problem: Int?) {
         val started = (stateFlow.value as? State.TurningOn ?: return).since
         val host = Link.hostId
         var second = 0
+        var helper = PcHelper.isSetUp(app)
         while (true) {
             val waiting = stateFlow.value as? State.TurningOn ?: return
             val elapsed = ((SystemClock.elapsedRealtime() - started) / 1_000).toInt()
             if (host.isNotEmpty() && Link.hostId != host) { stateFlow.value = State.Idle; return }
             if (Link.status.value.phase.let { it == LinkPhase.Ready || it == LinkPhase.NotAllowed }) {
                 // Someone signing in at their leisure says nothing about how long it takes.
+                ContinuityNotifications.cancelUnlock(app)
                 if (!waiting.isOn && elapsed in 5..WAIT_S) prefs(app).edit().putInt("usual", elapsed).apply()
                 stateFlow.value = State.Idle
                 return
@@ -184,6 +221,7 @@ object PcPower {
                 val online = runCatching { client.device(deviceId).online }.getOrDefault(false)
                 if (online) (stateFlow.value as? State.TurningOn)?.let { stateFlow.value = it.copy(isOn = true) }
             }
+            if (helper && second % 3 == 2) helper = askHelper(app, elapsed)
             second++
             delay(1_000)
         }
@@ -224,8 +262,9 @@ object PcPower {
         UpSnapClient.Problem.Answer -> R.string.upsnap_bad_answer
     }
 
-    private fun work(action: suspend () -> Unit) {
+    private fun work(context: Context, action: suspend () -> Unit) {
         job?.cancel()
+        app = context
         job = scope.launch {
             try {
                 action()

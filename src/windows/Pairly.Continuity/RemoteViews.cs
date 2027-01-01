@@ -1,7 +1,5 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
-using Microsoft.Win32;
 using Pairly.Continuity.Apps;
 using Pairly.Continuity.MediaEngine;
 using Pairly.Continuity.Protocol;
@@ -18,25 +16,6 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
     private sealed record Screen(string Key, int Width, int Height, string Id, string? Image);
     private const int MaxPreviews = 16;
     private readonly ConcurrentDictionary<string, Menu> _menus = new();
-
-    private static string? LogonPin()
-    {
-        const string terminal = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Terminal Server";
-        const string listener = terminal + @"\WinStations\RDP-Tcp";
-        if (Registry.GetValue(terminal, "fDenyTSConnections", null) is not 0 ||
-            Registry.GetValue(listener, "UserAuthentication", null) is not 1 ||
-            Registry.GetValue(listener, "PortNumber", null) is not 3389) return null;
-        using var store = new X509Store("Remote Desktop", StoreLocation.LocalMachine);
-        store.Open(OpenFlags.ReadOnly | OpenFlags.OpenExistingOnly);
-        var certs = store.Certificates;
-        try
-        {
-            var valid = certs.Cast<X509Certificate2>().Where(cert =>
-                cert.NotBefore <= DateTime.Now && cert.NotAfter > DateTime.Now).ToArray();
-            return valid.Length == 1 ? Convert.ToBase64String(valid[0].GetCertHash(HashAlgorithmName.SHA256)) : null;
-        }
-        finally { foreach (var cert in certs) cert.Dispose(); }
-    }
 
     internal const string DesktopKey = "desktop";
 
@@ -115,10 +94,7 @@ internal sealed class RemoteViews(ContinuityHost host, PcApps apps)
 
             if (PresenceMonitor.IsLocked())
             {
-                if (request.Target == "list" && host.Allows(id, Access.SignIn) &&
-                    (host.Allows(id, Access.Desktop) || host.Allows(id, Access.Stream)) && LogonPin() is { } pin)
-                    await host.SendAsync(id, "pc.views", new { requestId, pin, machine = Environment.MachineName });
-                else await Reply("Windows is locked. Sign-in requires Remote Desktop, NLA and Pairly sign-in permission.");
+                await host.SendAsync(id, "pc.views", new { requestId, locked = true, error = "Windows is locked. Unlock it first." });
                 return;
             }
             var desktop = host.Allows(id, Access.Desktop);

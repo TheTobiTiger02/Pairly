@@ -53,7 +53,7 @@ internal object Access {
     const val HISTORY = 256
     const val DESKTOP = 512
     const val LIBRARY = 1024
-    const val SIGN_IN = 4096
+    // 4096 was the sign-in over Remote Desktop; older PCs may still send it.
     const val MEDIA_CHANNEL = REMOTE or STREAM or AUDIO
     const val REMOTE_PANEL = REMOTE or AUDIO or POWER
 }
@@ -87,6 +87,7 @@ object ContinuitySession {
         Link.client = { json -> PairlyConnection.isConnected && PairlyConnection.send(ProtocolJson.envelope("continuity.v1", id, JSONObject(json))) }
         Link.sendRaw(Wire.encode("hello", id, buildJsonObject { put("handoff", enabled(ctx, "handoff")) }))
         dev.pairly.android.continuity.link.UpSnap.onHost(ctx, host)
+        dev.pairly.android.continuity.link.PcHelper.onHost(ctx, host, address)
         dev.pairly.android.continuity.remote.PcPower.onConnected(ctx.applicationContext)
     }
 
@@ -134,8 +135,6 @@ object ContinuitySession {
                 grants = msg.payload.jsonObject.getValue("grants").jsonPrimitive.int
                 options(ctx).edit().putString("discovery/${Link.hostId}",
                     msg.payload.jsonObject["coordinator"]?.jsonPrimitive?.contentOrNull).apply()
-                if (grants and (Access.SIGN_IN or Access.REMOTE) != (Access.SIGN_IN or Access.REMOTE))
-                    dev.pairly.android.continuity.remote.WindowsSession.disconnect()
                 if (grants and Access.LIBRARY == 0) dev.pairly.android.continuity.player.LibraryLink.clear()
                 if (grants and Access.HISTORY == 0) HandoffEngine.onTimeline(TimelinePayload(emptyList()))
                 if (grants and Access.AUDIO == 0) dev.pairly.android.continuity.mirror.SoundService.stop(ctx)
@@ -194,7 +193,6 @@ object ContinuitySession {
         secret = ""
         dev.pairly.android.continuity.remote.PcPower.onLost(app)
         dev.pairly.android.continuity.player.LibraryLink.clear()
-        dev.pairly.android.continuity.remote.WindowsSession.disconnect()
         dev.pairly.android.continuity.remote.RemoteViews.clear()
         grants = 0
         dev.pairly.android.features.shizuku.ShizukuHelper.syncSwipes(app)
