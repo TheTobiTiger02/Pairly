@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace Pairly.Remote;
@@ -14,6 +15,18 @@ internal static class Installer
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Pairly Remote");
     public static string Program => Path.Combine(Folder, "PairlyRemote.exe");
 
+    public static string Version => FileVersionInfo.GetVersionInfo(Environment.ProcessPath!) is var info ? $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}" : "";
+
+    /// <summary>It comes in Pairly's folder and shares .NET with it. These are the files it needs for itself.</summary>
+    internal static string[] Needed(string folder)
+    {
+        using var list = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "PairlyRemote.deps.json")));
+        return list.RootElement.GetProperty("targets").EnumerateObject().SelectMany(target => target.Value.EnumerateObject())
+            .SelectMany(library => new[] { "runtime", "native" }.Where(kind => library.Value.TryGetProperty(kind, out _)).SelectMany(kind => library.Value.GetProperty(kind).EnumerateObject()))
+            .Select(file => Path.GetFileName(file.Name)).Concat(["PairlyRemote.exe", "PairlyRemote.dll", "PairlyRemote.deps.json", "PairlyRemote.runtimeconfig.json"])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     private static bool IsInstalled
     {
         get { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service); return key is not null; }
@@ -25,10 +38,15 @@ internal static class Installer
         {
             if (IsInstalled) Run("net.exe", 2, "stop", Service);
             Directory.CreateDirectory(Folder);
-            var own = Environment.ProcessPath!;
-            if (!string.Equals(own, Program, StringComparison.OrdinalIgnoreCase)) Copy(own, Program);
-            foreach (var name in typeof(Installer).Assembly.GetManifestResourceNames().Where(item => item.StartsWith("window/", StringComparison.Ordinal)))
-                Put(name, Path.Combine(Folder, name["window/".Length..]));
+            var from = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            if (!string.Equals(from, Folder, StringComparison.OrdinalIgnoreCase))
+            {
+                var files = Needed(from);
+                foreach (var old in Directory.GetFiles(Folder))
+                    if (!files.Contains(Path.GetFileName(old), StringComparer.OrdinalIgnoreCase) && !Path.GetFileName(old).StartsWith("PairlyUnlock-", StringComparison.Ordinal)) Remove(old);
+                foreach (var file in files) Copy(Path.Combine(from, file), Path.Combine(Folder, file));
+            }
+
             Store.Prepare();
 
             // The path in quotes, or Windows would try "C:\Program.exe" first.
@@ -46,7 +64,7 @@ internal static class Installer
             using var listed = Registry.LocalMachine.CreateSubKey(Listed);
             listed.SetValue("DisplayName", "Pairly Remote");
             listed.SetValue("Publisher", "Pairly");
-            listed.SetValue("DisplayVersion", typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "");
+            listed.SetValue("DisplayVersion", Version);
             listed.SetValue("DisplayIcon", Program);
             listed.SetValue("InstallLocation", Folder);
             listed.SetValue("UninstallString", $"\"{Program}\" uninstall");

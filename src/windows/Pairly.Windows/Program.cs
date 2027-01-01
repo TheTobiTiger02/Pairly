@@ -10,7 +10,10 @@ public static class Program
         // Must run first: handles Velopack install/uninstall/update hooks (which exit early) and
         // applies an update downloaded during the previous run. A no-op for the Store package
         // and development builds.
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            // Left behind, the service would go on answering phones. Windows asks for permission.
+            .OnBeforeUninstallFastCallback(_ => RemoteHelper.RemoveAsync())
+            .Run();
 
         var app = new App();
         app.InitializeComponent();
