@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -172,7 +173,7 @@ fun ActivityCard(
             Column(Modifier.weight(1f)) {
                 where?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = secondary) }
                 Text(activity.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val detail = listOfNotNull(activity.app.name.takeIf { it.isNotBlank() }, activity.subtitle?.takeIf { it.isNotBlank() && it != activity.app.name })
+                val detail = listOfNotNull(activity.app.name.takeIf { it.isNotBlank() }, activity.subtitle?.takeIf { it.isNotBlank() && it != activity.app.name }?.let { HandoffTexts.show(LocalContext.current, it) })
                     .joinToString(" · ")
                 if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

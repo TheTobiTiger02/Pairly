@@ -311,7 +311,7 @@ class LibraryActivity : ComponentActivity() {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator()
-                        Text("Continuing on this phone…")
+                        Text("Continuing here…")
                         TextButton(onClick = { finish() }) { Text("Cancel") }
                     }
                 }

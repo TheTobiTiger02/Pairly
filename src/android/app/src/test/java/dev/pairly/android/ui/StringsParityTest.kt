@@ -1,5 +1,6 @@
 package dev.pairly.android.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -36,5 +37,22 @@ class StringsParityTest {
         assertTrue("German strings without English: $extra", extra.isEmpty())
         val mismatched = english.filter { (key, value) -> placeholders(value) != placeholders(german.getValue(key)) }.keys
         assertTrue("Placeholders differ: $mismatched", mismatched.isEmpty())
+    }
+
+    /** A tablet must not call itself a phone. Texts about other phones, or naming a button on the PC, stay as they are. */
+    @Test
+    fun tabletsHaveTheirOwnWording() {
+        val word = mapOf("values" to Regex("phone", RegexOption.IGNORE_CASE), "values-de" to Regex("Handy"))
+        val self = mapOf("values" to Regex("(this|your) phone", RegexOption.IGNORE_CASE), "values-de" to Regex("(dies|dein)\\w* Handy", RegexOption.IGNORE_CASE))
+        for (folder in word.keys) {
+            val normal = strings(folder)
+            val tablet = strings("$folder-sw600dp")
+            val missing = normal.filterValues { self.getValue(folder).containsMatchIn(it) }.keys - tablet.keys - "pair_on_pc_step2"
+            assertTrue("$folder: no tablet wording for $missing", missing.isEmpty())
+            assertTrue("$folder: still a phone", tablet.values.none { word.getValue(folder).containsMatchIn(it) })
+            val mismatched = tablet.filter { (key, value) -> placeholders(value) != placeholders(normal[key].orEmpty()) }.keys
+            assertTrue("$folder: placeholders differ: $mismatched", mismatched.isEmpty())
+        }
+        assertEquals(strings("values-sw600dp").keys, strings("values-de-sw600dp").keys)
     }
 }

@@ -447,7 +447,7 @@
     <string name="continue_empty">Play something or open a page here or on your PC. It shows up here, ready to move.</string>
     <string name="continue_another_app">Continue another app on your PC</string>
     <string name="continue_intro_title">Continue what’s open on your PC</string>
-    <string name="continue_intro_body">Videos, music and web pages move between this phone and your PC, at the same spot.</string>
+    <string name="continue_intro_body">Videos, music and web pages move between this phone and your PC, at the same spot. Documents from your PC need this too.</string>
     <string name="action_set_up">Set up</string>
     <string name="this_phone">This phone</string>
     <string name="device_unavailable">A device that’s gone</string>
