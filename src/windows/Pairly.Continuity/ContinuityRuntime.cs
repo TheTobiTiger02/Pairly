@@ -46,9 +46,12 @@ public sealed class ContinuityRuntime : IAsyncDisposable
                 : null,
             // Both ways, whichever the activity came from: pausing an already paused player is harmless.
             PauseElsewhere = async activity => await Browser.PauseMatchingAsync(activity.Title) | await Media.PauseMatchingAsync(activity.Title),
+            OfferDocument = (activity, target) => activity.Window is { } window && DesktopWindows.Describe(DesktopWindows.FromToken(window.WindowToken)) is { } shown
+                && Documents.DocumentService.Prepare(shown) is { } path ? Host.Documents.Offer(path, target) : null,
             OpenInBrowser = (activity, browser) => mediaOpener.TryOpenAsync(activity, browser, CancellationToken.None),
             CaptureBrowserReturnTarget = Browser.CaptureReturnTarget
         };
+        Host.Documents.Send = (target, path) => Host.Documents.Offer(path, target) is { } document ? Coordinator.SendDocumentAsync(target, document) : Task.CompletedTask;
         Host.MessageReceived += new RemoteViews(Host, Apps.Pc).ReceiveAsync;
         Presence.Changed += state =>
         {

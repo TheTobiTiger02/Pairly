@@ -1,0 +1,61 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Pairly.Continuity.Documents;
+
+/// <summary>Which programs have a file open, as Windows' Restart Manager knows it.</summary>
+public static class FileUsers
+{
+    public static IReadOnlyList<int> Of(string path)
+    {
+        if (RmStartSession(out var session, 0, Guid.NewGuid().ToString("N")) != 0) return [];
+        try
+        {
+            if (RmRegisterResources(session, 1, [path], 0, null, 0, null) != 0) return [];
+            uint count = 0;
+            if (RmGetList(session, out var needed, ref count, null, out _) != 234 /* ERROR_MORE_DATA */ || needed == 0) return [];
+            var found = new ProcessInfo[needed + 4];
+            count = (uint)found.Length;
+            return RmGetList(session, out _, ref count, found, out _) != 0 ? [] : found.Take((int)count).Select(item => item.ProcessId).ToArray();
+        }
+        finally { RmEndSession(session); }
+    }
+
+    /// <summary>
+    /// Asks the programs that have <paramref name="path"/> open to close its window, as its X does, so
+    /// they can still ask about unsaved changes. True once the file is free.
+    /// </summary>
+    public static async Task<bool> CloseAsync(string path, TimeSpan wait)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        foreach (var window in MediaEngine.DesktopWindows.OpenWindows().Where(window => window.Title.Contains(stem, StringComparison.OrdinalIgnoreCase)))
+            if (Of(path).Contains(window.ProcessId)) PostMessage(window.Handle, 0x10 /* WM_CLOSE */, 0, 0);
+        for (var until = DateTime.UtcNow + wait; DateTime.UtcNow < until; await Task.Delay(300))
+            if (Of(path).Count == 0) return true;
+        return false;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ProcessInfo
+    {
+        public int ProcessId;
+        public System.Runtime.InteropServices.ComTypes.FILETIME StartTime;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceName;
+        public int Type;
+        public uint Status;
+        public uint Session;
+        [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
+    }
+
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmStartSession(out uint session, int flags, string key);
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmEndSession(uint session);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)]
+    private static extern int RmRegisterResources(uint session, uint files, string[] paths, uint apps, ProcessInfo[]? processes, uint services, string[]? names);
+    [DllImport("rstrtmgr.dll")]
+    private static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] ProcessInfo[]? processes, out uint reasons);
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr window, uint message, nint w, nint l);
+}

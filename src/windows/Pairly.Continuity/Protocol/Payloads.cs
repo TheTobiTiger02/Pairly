@@ -27,7 +27,7 @@ public sealed record WakeTarget(string Mac, string Broadcast);
 /// </summary>
 public sealed record DeviceInfoPayload(string DisplayName, string Model, int? BatteryLevel = null, int? ScreenWidth = null, int? ScreenHeight = null,
     IReadOnlyList<string>? AudioCodecs = null, bool? Charging = null, IReadOnlyList<string>? WakeRelay = null, bool? Texts = null,
-    bool? Hotspot = null);
+    bool? Hotspot = null, bool? Documents = null);
 
 public sealed record FileOfferPayload(string TransferId, string Name, long Size, string? Mime = null, string? Token = null);
 
@@ -132,6 +132,12 @@ public sealed record ActivityContent(string Provider, string? Id = null, string?
 /// <summary>A file the source device can serve. <see cref="FileId"/> is opaque to everyone but the source.</summary>
 public sealed record ActivityFile(string FileId, string Name, long Size, string Mime);
 
+/// <summary>
+/// The document an activity shows. In the device list it is only a name; handed over, it carries
+/// what the device needs to fetch it and, when <see cref="Editable"/>, to send changes back.
+/// </summary>
+public sealed record ActivityDocument(string Name, long Size = 0, string? Id = null, string? Token = null, bool Editable = false);
+
 /// <summary>A playback snapshot. While playing, the position advances from <see cref="CapturedAt"/>.</summary>
 public sealed record Playback(
     long PositionMs,
@@ -188,7 +194,8 @@ public sealed record Activity(
     bool? Audible = null,
     bool? Focused = null,
     string? TextAnchor = null,
-    string? ContinuationId = null)
+    string? ContinuationId = null,
+    ActivityDocument? Document = null)
 {
     // Audible: it plays with sound right now (a muted autoplay video does not). Focused: it is in
     // the window (or the browser tab) the user last had in front. Null when the source can't tell.
@@ -368,6 +375,9 @@ public static class ChoiceKinds
     public const string App = "app";
     public const string Web = "web";
     public const string Stream = "stream";
+
+    /// <summary>The file the window shows, opened there; changes come back into it.</summary>
+    public const string Document = "document";
 }
 
 /// <summary>Asks the PC how <see cref="Activity"/> could continue on <see cref="TargetDeviceId"/>.</summary>

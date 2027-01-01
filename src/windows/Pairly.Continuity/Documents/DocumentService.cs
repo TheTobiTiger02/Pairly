@@ -1,0 +1,208 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Pairly.Continuity.Handoff;
+using Pairly.Continuity.MediaEngine;
+using Pairly.Continuity.Protocol;
+
+namespace Pairly.Continuity.Documents;
+
+/// <summary>
+/// Documents between this PC and its devices: hands them out, takes changes back over the pinned
+/// connection, and answers the phone's requests. What happens to the files is <see cref="DocumentStore"/>'s.
+/// </summary>
+public sealed class DocumentService : IDisposable
+{
+    public const long MaxBytes = 1L * 1024 * 1024 * 1024;
+    private readonly ContinuityHost _host;
+    private readonly ConcurrentDictionary<(string Device, string Key), string> _offered = new();
+
+    public DocumentService(ContinuityHost host)
+    {
+        _host = host;
+        Store = new DocumentStore(Path.Combine(host.StorageDirectory, "documents"));
+        Store.Settled += (record, copy) =>
+        {
+            if (copy is null) Announce(record, DocumentEvent.Saved);
+            else Announce(record, DocumentEvent.SavedBeside);
+        };
+        host.MessageReceived += ReceiveAsync;
+    }
+
+    public DocumentStore Store { get; }
+
+    /// <summary>Sends a document to a device: (device, document). Set by the runtime.</summary>
+    public Func<string, string, Task>? Send { get; set; }
+
+    /// <summary>Something the person at this PC should know. Any thread.</summary>
+    public event Action<DocumentRecord, DocumentEvent>? Happened;
+
+    private void Announce(DocumentRecord record, DocumentEvent what) => Happened?.Invoke(record, what);
+
+    /// <summary>A document the way a device gets it, with the key to read it and, when allowed, to change it.</summary>
+    public ActivityDocument? Offer(string path, string deviceId)
+    {
+        if (!_host.SupportsDocuments(deviceId) || _host.TrustOf(deviceId) is not { } key || !DocumentStore.IsDocument(path) || !File.Exists(path)) return null;
+        return Describe(Store.Share(path, key), deviceId, key);
+    }
+
+    private ActivityDocument Describe(DocumentRecord record, string deviceId, string key)
+    {
+        var newest = Store.Newest(record);
+        return new ActivityDocument(record.Name, newest is null ? 0 : new FileInfo(newest).Length, record.Id, Store.Token(record.Id, key), MayEdit(record, deviceId, key));
+    }
+
+    private bool MayEdit(DocumentRecord record, string deviceId, string key) => record.CreatedBy == key || _host.Allows(deviceId, Access.Documents);
+
+    /// <summary>The document a window shows, saved first when its program can be asked to.</summary>
+    public static string? Prepare(WindowInfo window)
+    {
+        if (OfficeDocuments.Handles(window.ProcessName)) OfficeDocuments.Save(window);
+        return DocumentFinder.Find(window);
+    }
+
+    private async Task ReceiveAsync(string deviceId, Envelope message)
+    {
+        switch (message.Type)
+        {
+            // Whoever may use the whole desktop can open any of these anyway.
+            case "document.recent" when _host.Allows(deviceId, Access.Remote | Access.Desktop):
+            {
+                foreach (var old in _offered.Keys.Where(key => key.Device == deviceId)) _offered.TryRemove(old, out _);
+                var items = DocumentFinder.Recent().Take(20).Select(item =>
+                {
+                    var key = Guid.NewGuid().ToString("N");
+                    _offered[(deviceId, key)] = item.Path;
+                    return new { key, name = Path.GetFileName(item.Path), folder = Path.GetFileName(Path.GetDirectoryName(item.Path)), opened = item.OpenedUtc };
+                }).ToArray();
+                await _host.SendAsync(deviceId, "document.recents", new { requestId = message.ReadRequired<DocumentRequest>().RequestId, documents = items });
+                break;
+            }
+
+            case "document.get":
+            {
+                var request = message.ReadRequired<DocumentRequest>();
+                if (request.Key is { } key && _offered.TryGetValue((deviceId, key), out var path) && Target(deviceId, request.Target) is { } target && Send is { } send)
+                    await send(target, path);
+                break;
+            }
+
+            case "document.create":
+            {
+                var request = message.ReadRequired<DocumentRequest>();
+                if (_host.TrustOf(deviceId) is not { } key || request.Name is not { } name) break;
+                ActivityDocument? document = null;
+                try { document = Describe(Store.Create(name, key), deviceId, key); }
+                catch (InvalidOperationException) { }
+                await _host.SendAsync(deviceId, "document.ticket", new { requestId = request.RequestId, document });
+                break;
+            }
+
+            case "document.open":
+            {
+                var request = message.ReadRequired<DocumentRequest>();
+                if (_host.TrustOf(deviceId) is not { } key || Store.Find(request.Id ?? "") is not { } record || !record.Devices.Contains(key) || !File.Exists(record.Path)) break;
+                if (request.Target is null || request.Target == _host.Identity.HostId)
+                    Process.Start(new ProcessStartInfo(record.Path) { UseShellExecute = true });
+                else if (Target(deviceId, request.Target) is { } target && Send is { } send)
+                    await send(target, record.Path);
+                break;
+            }
+        }
+    }
+
+    private string? Target(string asking, string? wanted) => wanted is null || wanted == asking ? asking : _host.Sharing(wanted) && _host.SupportsDocuments(wanted) ? wanted : null;
+
+    /// <summary>GET reads the newest content, PUT brings a change. Only for the device the key was made for.</summary>
+    public async Task HandleAsync(HttpContext context, string id)
+    {
+        var request = context.Request;
+        var deviceId = request.Headers["X-Pairly-Device"].ToString();
+        var token = request.Headers.Authorization.ToString();
+        if (!_host.IsConnected(deviceId) || !_host.Sharing(deviceId) || _host.TrustOf(deviceId) is not { } key
+            || !token.StartsWith("Bearer ", StringComparison.Ordinal) || Store.Authorize(id, key, token["Bearer ".Length..]) is not { } record)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.NotFound;
+            return;
+        }
+
+        if (HttpMethods.IsGet(request.Method)) await ReadAsync(context, record, deviceId, key);
+        else if (HttpMethods.IsPut(request.Method)) await WriteAsync(context, record, deviceId, key);
+        else context.Response.StatusCode = (int)HttpStatusCode.MethodNotAllowed;
+    }
+
+    private async Task ReadAsync(HttpContext context, DocumentRecord record, string deviceId, string key)
+    {
+        context.Response.Headers["X-Pairly-Editable"] = MayEdit(record, deviceId, key) ? "1" : "0";
+        if (Store.Newest(record) is not { } path)
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.Gone;
+            return;
+        }
+
+        try
+        {
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024, FileOptions.Asynchronous);
+            var hash = Convert.ToHexString(await SHA256.HashDataAsync(file, context.RequestAborted)).ToLowerInvariant();
+            context.Response.Headers["X-Pairly-Hash"] = hash;
+            if (context.Request.Headers["X-Pairly-Have"] == hash)
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.NotModified;
+                return;
+            }
+
+            file.Position = 0;
+            context.Response.ContentLength = file.Length;
+            await file.CopyToAsync(context.Response.Body, context.RequestAborted);
+        }
+        catch (IOException) when (!context.Response.HasStarted) { context.Response.StatusCode = (int)HttpStatusCode.Locked; }
+    }
+
+    private async Task WriteAsync(HttpContext context, DocumentRecord record, string deviceId, string key)
+    {
+        if (!MayEdit(record, deviceId, key))
+        {
+            context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
+            return;
+        }
+
+        if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = MaxBytes;
+        var headers = context.Request.Headers;
+        var mode = headers["X-Pairly-Mode"].ToString() switch { "replace" => UpdateMode.Replace, "copy" => UpdateMode.Copy, _ => UpdateMode.Ask };
+        var incoming = Store.NewIncoming();
+        try
+        {
+            await using (var file = new FileStream(incoming, FileMode.CreateNew, FileAccess.Write, FileShare.None, 128 * 1024, FileOptions.Asynchronous))
+                await context.Request.Body.CopyToAsync(file, context.RequestAborted);
+            if (DocumentStore.Hash(incoming) != headers["X-Pairly-Hash"].ToString())
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.UnprocessableEntity;
+                return;
+            }
+
+            // Turned off while the file was on its way.
+            if (!_host.IsConnected(deviceId) || !MayEdit(record, deviceId, key)) { context.Response.StatusCode = (int)HttpStatusCode.Forbidden; return; }
+            var from = _host.DeviceNames.Get(deviceId) ?? _host.Devices.GetDevice(deviceId)?.DisplayName ?? "Android";
+            var (state, hash) = Store.Update(record.Id, incoming, headers["X-Pairly-Base"].ToString(), key, from, mode);
+            _host.Diagnostics.Record(DiagnosticsCategory.Handoff, "document." + state.ToString().ToLowerInvariant(), record.Name, deviceId);
+            if (state is UpdateState.Waiting) Announce(record, DocumentEvent.Waiting);
+            if (state is UpdateState.Conflict) Announce(record, DocumentEvent.Conflict);
+            await context.Response.WriteAsJsonAsync(new { state = state.ToString().ToLowerInvariant(), hash });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !context.RequestAborted.IsCancellationRequested)
+        {
+            _host.Diagnostics.Record(DiagnosticsCategory.Handoff, "document.failed", ex.Message, deviceId, DiagnosticsSeverity.Warning);
+            if (!context.Response.HasStarted) context.Response.StatusCode = (int)HttpStatusCode.InsufficientStorage;
+        }
+        finally { try { File.Delete(incoming); } catch (IOException) { } }
+    }
+
+    public void Dispose() => Store.Dispose();
+}
+
+public enum DocumentEvent { Saved, SavedBeside, Waiting, Conflict }
+
+public sealed record DocumentRequest(string RequestId, string? Id = null, string? Key = null, string? Name = null, string? Target = null);

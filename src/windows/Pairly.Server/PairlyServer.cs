@@ -402,6 +402,12 @@ public sealed class PairlyServer
             finally { if (guard != null) await guard.DisposeAsync(); }
         });
 
+        app.MapMethods("/continuity/documents/{id}", ["GET", "PUT"], async (string id, HttpContext ctx) =>
+        {
+            if (ctx.Request.IsHttps && continuity.Document is { } handle) await handle(ctx, id);
+            else ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        });
+
         app.MapGet("/", (HostIdentity identity) => Results.Ok(new
         {
             service = "Pairly.Host",

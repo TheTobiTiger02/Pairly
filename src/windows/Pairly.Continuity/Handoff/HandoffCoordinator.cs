@@ -174,6 +174,9 @@ public sealed class HandoffCoordinator : IDisposable
 
     public Func<Activity, BrowserReturnTarget?>? CaptureBrowserReturnTarget { get; set; }
 
+    /// <summary>The document an activity's window shows, ready for a device: (activity, target). Set by the runtime.</summary>
+    public Func<Activity, string, ActivityDocument?>? OfferDocument { get; set; }
+
     /// <summary>
     /// Activities that continue as a stream of their window rather than by reopening the content:
     /// windows themselves, and media apps no other device has.
@@ -192,7 +195,8 @@ public sealed class HandoffCoordinator : IDisposable
 
     /// <summary>The ways an activity on <paramref name="sourceDeviceId"/> can continue on <paramref name="targetDeviceId"/>, best first.</summary>
     public IReadOnlyList<HandoffChoice> Options(Activity activity, string sourceDeviceId, string targetDeviceId) =>
-        _apps?.Options(activity, PlatformOf(sourceDeviceId), PlatformOf(targetDeviceId), targetDeviceId) ?? [];
+        _apps?.Options(_host.SupportsDocuments(targetDeviceId) ? activity : activity with { Document = null },
+            PlatformOf(sourceDeviceId), PlatformOf(targetDeviceId), targetDeviceId) ?? [];
 
     /// <summary>What the user chose for this app and direction before, if anything.</summary>
     public HandoffChoice? Remembered(Activity activity, string sourceDeviceId, string targetDeviceId) =>
@@ -217,7 +221,7 @@ public sealed class HandoffCoordinator : IDisposable
     private static bool Streams(HandoffChoice? choice, string mode, Activity activity) => choice?.Kind switch
     {
         ChoiceKinds.Stream => true,
-        ChoiceKinds.App or ChoiceKinds.Web => false,
+        ChoiceKinds.App or ChoiceKinds.Web or ChoiceKinds.Document => false,
         _ => mode == HandoffModes.Stream || ContinuesAsStream(activity)
     };
 
@@ -365,6 +369,11 @@ public sealed class HandoffCoordinator : IDisposable
         }
     }
 
+    /// <summary>Opens a document of this PC on a device.</summary>
+    public Task SendDocumentAsync(string targetDeviceId, ActivityDocument document) => SendActivityAsync(targetDeviceId,
+        new Activity("document:" + document.Id, LocalDeviceId, ActivityKind.WindowStream, document.Name, new ActivityApp("Pairly", "pairly"), DateTimeOffset.UtcNow, Document: document),
+        choice: new HandoffChoice(ChoiceKinds.Document, "Open the file"));
+
     /// <summary>Hands over an activity that no source tracks, such as a link picked from a context menu.</summary>
     public async Task SendActivityAsync(string targetDeviceId, Activity activity, string mode = HandoffModes.Auto, HandoffChoice? choice = null, string? requestId = null)
     {
@@ -486,6 +495,19 @@ public sealed class HandoffCoordinator : IDisposable
             Track(new HandoffEvent(requestId, LocalDeviceId, targetDeviceId, activity.Title, null, "Sending…"),
                 intent with { Activity = activity, ReturnTab = returnTab });
         }
+        if (choice?.Kind == ChoiceKinds.Document && activity.Document is not { Id: not null })
+        {
+            if (OfferDocument?.Invoke(activity, targetDeviceId) is not { } document)
+            {
+                const string gone = "Pairly can't tell which file this window shows anymore.";
+                Finish(requestId, HandoffStatus.Failed, gone);
+                await _host.SendAsync(targetDeviceId, MessageTypes.HandoffResult, new HandoffResultPayload(requestId, LocalDeviceId, targetDeviceId, HandoffStatus.Failed, gone));
+                return;
+            }
+
+            activity = activity with { Title = document.Name, Document = document };
+        }
+
         StreamOffer? offer = null;
         if (Streams(choice, mode, activity))
         {

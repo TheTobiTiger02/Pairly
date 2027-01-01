@@ -26,6 +26,7 @@ public static partial class AppMatcher
         bool canStream)
     {
         var options = new List<HandoffChoice>();
+        if (activity.Document is not null && targetPlatform == Platforms.Android) options.Add(new HandoffChoice(ChoiceKinds.Document, "Open the file"));
         var known = KnownApps.CounterpartOf(sourcePlatform, activity.App.Id, activity.Window?.ProcessName);
 
         // A chat read from a messenger on the phone continues in that messenger, not a browser tab.

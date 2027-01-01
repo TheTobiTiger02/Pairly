@@ -14,7 +14,7 @@ namespace Pairly.Continuity;
 
 /// <summary>4096 was the sign-in over Remote Desktop. Phones may still have it saved, so it must not come to mean something else.</summary>
 [Flags]
-public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256, Desktop = 512, Library = 1024, Discovery = 2048 }
+public enum Access { None = 0, Handoff = 1, Remote = 2, Stream = 4, Audio = 8, Folders = 16, Wake = 32, Hotspot = 64, Power = 128, History = 256, Desktop = 512, Library = 1024, Discovery = 2048, Documents = 8192 }
 
 public sealed class ContinuityOptions
 {
@@ -70,6 +70,12 @@ public sealed class ContinuityHost : IDisposable
     public DeviceSound DeviceSounds { get; }
     public PcRemote Remote { get; }
     public AwayGuard Away { get; }
+    public Documents.DocumentService Documents { get; }
+    private readonly ConcurrentDictionary<string, bool> _documents = new();
+
+    /// <summary>Whether the app on that device knows documents.</summary>
+    public bool SupportsDocuments(string id) => _documents.ContainsKey(id) && IsConnected(id);
+    internal string? TrustOf(string id) => Devices.GetDevice(id) is { } phone ? GrantKey(phone.TrustKey) : null;
     public event Func<string, Envelope, Task>? MessageReceived;
     public event Action<string, bool>? DeviceConnectionChanged;
     private string SettingsPath => Path.Combine(StorageDirectory, "continuity.json");
@@ -103,6 +109,8 @@ public sealed class ContinuityHost : IDisposable
             && socket.SessionId == gen.ToString() && CanUseMedia(socket.DeviceId)
             ? MediaChannels.AcceptAsync(socket, token) : socket.DisposeAsync().AsTask();
         link.ResolveFile = Resolve;
+        Documents = new(this);
+        link.Document = Documents.HandleAsync;
     }
 
     private void Apply()
@@ -149,6 +157,7 @@ public sealed class ContinuityHost : IDisposable
     {
         if (!_online.TryRemove(new KeyValuePair<string,long>(id, generation))) return;
         _participation.TryRemove(id, out _);
+        _documents.TryRemove(id, out _);
         foreach (var key in _mediaLeases.Keys.Where(key => key.Device == id)) _mediaLeases.TryRemove(key, out _);
         WindowStreams.Pause(id);
         _library.Revoke(id);
@@ -218,6 +227,7 @@ public sealed class ContinuityHost : IDisposable
             case MessageTypes.DeviceInfo:
                 var info = msg.ReadRequired<DeviceInfoPayload>();
                 WindowStreams.SetAudioCodecs(id, info.AudioCodecs);
+                if (info.Documents == true) _documents[id] = true;
                 if (info is { ScreenWidth: > 0 and <= 8192, ScreenHeight: > 0 and <= 8192 })
                     WindowStreams.SetScreen(id, info.ScreenWidth.Value, info.ScreenHeight.Value);
                 if (Allows(id, Access.Wake)) { WakeRelays.Set(id, info.WakeRelay); PublishWake(); }
@@ -301,6 +311,8 @@ public sealed class ContinuityHost : IDisposable
         _link.Disconnected = null;
         _link.Browser = null;
         _link.ResolveFile = null;
+        _link.Document = null;
+        Documents.Dispose();
         _discovery.Dispose();
         Sound.Dispose();
         DeviceSounds.Dispose();
