@@ -41,7 +41,8 @@ internal static class Api
             var guard = http.RequestServices.GetRequiredService<Guard>();
             var from = http.Connection.RemoteIpAddress ?? IPAddress.None;
             if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size) size.MaxRequestBodySize = 8192;
-            if (guard.IsBlocked(from)) { http.Response.StatusCode = StatusCodes.Status429TooManyRequests; return; }
+            // A phone that was shut out may still be set up again: that takes the code on the PC's own screen, and ends after five wrong ones.
+            if (http.Request.Path != "/v1/enroll" && guard.IsBlocked(from)) { http.Response.StatusCode = StatusCodes.Status429TooManyRequests; return; }
             http.Response.Headers.CacheControl = "no-store";
             if (http.Request.Path != "/v1/enroll")
             {

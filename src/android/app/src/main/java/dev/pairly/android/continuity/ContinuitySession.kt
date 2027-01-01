@@ -87,6 +87,7 @@ object ContinuitySession {
         Link.client = { json -> PairlyConnection.isConnected && PairlyConnection.send(ProtocolJson.envelope("continuity.v1", id, JSONObject(json))) }
         Link.sendRaw(Wire.encode("hello", id, buildJsonObject { put("handoff", enabled(ctx, "handoff")) }))
         dev.pairly.android.continuity.link.UpSnap.onHost(ctx, host)
+        dev.pairly.android.continuity.link.PcHelper.onHost(ctx, host, address)
         dev.pairly.android.continuity.remote.PcPower.onConnected(ctx.applicationContext)
     }
 

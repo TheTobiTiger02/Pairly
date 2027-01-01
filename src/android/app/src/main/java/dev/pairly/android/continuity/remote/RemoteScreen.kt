@@ -47,7 +47,6 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardHide
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Pause
@@ -112,6 +111,7 @@ import dev.pairly.android.continuity.Access
 import dev.pairly.android.continuity.ContinuitySession
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.link.LinkPhase
+import dev.pairly.android.continuity.link.PcHelper
 import dev.pairly.android.continuity.link.UpSnap
 import dev.pairly.android.continuity.mirror.PlaybackRoute
 import dev.pairly.android.continuity.mirror.SoundService
@@ -119,6 +119,9 @@ import dev.pairly.android.continuity.protocol.PcControlActions
 import dev.pairly.android.continuity.protocol.PcStatePayload
 import dev.pairly.android.continuity.stream.ControlMessageCodec
 import dev.pairly.android.continuity.ui.ThinSlider
+import dev.pairly.android.continuity.ui.UnlockButton
+import dev.pairly.android.continuity.ui.UnlockSetupRow
+import dev.pairly.android.continuity.ui.UnlockWhenReady
 import dev.pairly.android.ui.components.ListRow
 import dev.pairly.android.ui.components.PairlyCard
 import dev.pairly.android.ui.components.PillButton
@@ -127,6 +130,7 @@ import dev.pairly.android.ui.components.imeVisible
 import dev.pairly.android.ui.theme.Space
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 
 /** What the Remote tab shows, apart from the PC's own state. */
@@ -143,6 +147,9 @@ data class RemoteState(
     val lastSeen: PcPower.LastSeen? = null,
     val canTurnOn: Boolean = false,
     val upSnap: Boolean = false,
+    /** Whether this phone may unlock the PC, and what the helper there says about Windows while Pairly isn't connected. */
+    val canUnlock: Boolean = false,
+    val session: PcHelper.Session? = null,
     val screens: PcScreens.Page = PcScreens.Page(),
     /** The clock on the lock screen; the phone's own when null. */
     val now: Long? = null
@@ -191,9 +198,27 @@ fun RemoteScreen(pcName: String, paired: Boolean, onCheck: () -> Unit, onUpSnap:
     val canTurnOn = remember(power, connected) { PcPower.canTurnOn(context) }
     val upSnap = remember(power, connected) { UpSnap.isSetUp(context) }
     val lastSeen = remember(power, connected) { PcPower.lastSeen(context) }
+    val setups by PcHelper.changes.collectAsStateWithLifecycle()
+    val canUnlock = remember(setups) { PcHelper.isSetUp(context) }
+    // On but nobody signed in, or Pairly there not connected: the helper knows.
+    val busy = power is PcPower.State.TurningOn || power is PcPower.State.TurningOff
+    val session by produceState<PcHelper.Session?>(null, connected, busy, canUnlock) {
+        value = null
+        if (connected || busy || !canUnlock) return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                value = try { PcHelper.look(context).session } catch (e: PcHelper.Failure) {
+                    if (e.problem == PcHelper.Problem.Removed) { value = null; awaitCancellation() }
+                    null
+                }
+                delay(4_000)
+            }
+        }
+    }
+    UnlockWhenReady()
     RemoteContent(
         RemoteState(connected, ContinuitySession.grants, media?.title, media?.app?.name, media?.playback?.playing == true, pc,
-            pcName, paired, power, lastSeen, canTurnOn, upSnap, screens),
+            pcName, paired, power, lastSeen, canTurnOn, upSnap, canUnlock, session, screens),
         onCheck, onUpSnap
     )
 }
@@ -317,12 +342,21 @@ private fun Away(state: RemoteState, onCheck: () -> Unit, onUpSnap: () -> Unit) 
         return
     }
     val starting = state.power as? PcPower.State.TurningOn
-    if (starting != null) return Starting(starting)
-    val back = state.power is PcPower.State.CameBack
+    if (starting != null) return Starting(starting, state.now)
+    if (state.power is PcPower.State.TurningOff) return PcPicture { Caption(stringResource(if (state.power.restart) R.string.power_restarting else R.string.power_turning_off)) }
+    if (state.session == PcHelper.Session.SignIn || state.session == PcHelper.Session.Locked) {
+        LockScreen(state.now)
+        UnlockButton()
+        Note(stringResource(if (state.session == PcHelper.Session.Locked) R.string.remote_locked else R.string.power_is_on_short))
+        (state.power as? PcPower.State.Failed)?.let { Note(stringResource(it.reason)) }
+        return Power(state)
+    }
+    val back = state.power is PcPower.State.CameBack || state.session != null
     PcPicture {
         val seen = state.lastSeen
         Caption(
-            if (back) stringResource(R.string.power_is_on_short)
+            if (state.session != null) stringResource(R.string.power_on_connecting)
+            else if (back) stringResource(R.string.power_is_on_short)
             else if (seen == null) stringResource(R.string.power_not_connected)
             else stringResource(if (seen.turnedOff) R.string.power_off_since else R.string.power_last_seen, moment(seen.at, state.now))
         )
@@ -333,28 +367,37 @@ private fun Away(state: RemoteState, onCheck: () -> Unit, onUpSnap: () -> Unit) 
         ListRow(stringResource(if (state.upSnap) R.string.power_through_upsnap else R.string.power_from_anywhere),
             subtitle = stringResource(if (state.upSnap) R.string.power_through_upsnap_detail else R.string.power_from_anywhere_detail),
             icon = Icons.Rounded.PowerSettingsNew, onClick = onUpSnap) { Chevron() }
+        if (!state.canUnlock) UnlockSetupRow()
         ListRow(stringResource(R.string.check_title), subtitle = stringResource(R.string.power_check_detail), icon = Icons.Rounded.NetworkCheck, onClick = onCheck) { Chevron() }
     }
 }
 
 @Composable
-private fun Starting(state: PcPower.State.TurningOn) {
+private fun Starting(state: PcPower.State.TurningOn, now: Long?) {
+    if (state.needsUnlock) {
+        LockScreen(now)
+        UnlockButton()
+        OutlinedButton(onClick = PcPower::cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.power_stop_waiting)) }
+        return Note(stringResource(R.string.power_is_on_short))
+    }
+    val signedIn = state.session == PcHelper.Session.Unlocked
     val seconds by produceState(((SystemClock.elapsedRealtime() - state.since) / 1_000).toInt(), state.since) {
         while (true) { value = ((SystemClock.elapsedRealtime() - state.since) / 1_000).toInt(); delay(500) }
     }
     val usual = state.usual?.takeIf { it >= seconds }
     PcPicture {
         Caption(
-            stringResource(if (state.isOn) R.string.power_is_on_short else if (state.restart) R.string.power_restarting else R.string.power_starting),
+            stringResource(if (signedIn) R.string.power_signing_in else if (state.isOn) R.string.power_is_on_short else if (state.restart) R.string.power_restarting else R.string.power_starting),
             if (state.isOn) null else if (usual != null) stringResource(R.string.power_seconds_of, seconds, usual) else stringResource(R.string.power_seconds, seconds)
         )
-        if (!state.isOn) Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).let { line ->
+        if (!state.isOn || signedIn) Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).let { line ->
             val color = Color(0xFFB5C4EE)
-            if (usual != null) LinearProgressIndicator({ seconds / usual.toFloat() }, line, color = color, trackColor = Color.Transparent, gapSize = 0.dp, drawStopIndicator = {})
+            if (usual != null && !signedIn) LinearProgressIndicator({ seconds / usual.toFloat() }, line, color = color, trackColor = Color.Transparent, gapSize = 0.dp, drawStopIndicator = {})
             else LinearProgressIndicator(line, color = color, trackColor = Color.Transparent)
         }
     }
     OutlinedButton(onClick = PcPower::cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.power_stop_waiting)) }
+    if (signedIn) return
     if (state.isOn) Note(stringResource(R.string.power_is_on)) else state.note?.let { Note(stringResource(it)) }
 }
 
@@ -371,8 +414,16 @@ private fun CameBack(back: PcPower.State.CameBack, state: RemoteState) {
 
 @Composable
 private fun Locked(state: RemoteState) {
-    val activity = LocalActivity.current
-    val now by produceState(state.now ?: System.currentTimeMillis(), state.now) { while (state.now == null) { value = System.currentTimeMillis(); delay(5_000) } }
+    LockScreen(state.now)
+    if (state.canUnlock) UnlockButton()
+    Note(stringResource(R.string.remote_locked))
+    if (!state.canUnlock) UnlockSetupRow()
+    Power(state)
+}
+
+@Composable
+private fun LockScreen(at: Long?) {
+    val now by produceState(at ?: System.currentTimeMillis(), at) { while (at == null) { value = System.currentTimeMillis(); delay(5_000) } }
     val locale = LocalConfiguration.current.locales[0]
     PcPicture(color = ScreenLock) {
         Column(Modifier.align(Alignment.TopCenter).padding(top = Space.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -381,10 +432,6 @@ private fun Locked(state: RemoteState) {
                 style = MaterialTheme.typography.bodyMedium, color = Color.White)
         }
     }
-    if (state.may(Access.SIGN_IN) && state.may(Access.REMOTE) && state.may(Access.DESKTOP or Access.STREAM))
-        PillButton(stringResource(R.string.views_sign_in_action), Icons.Rounded.Lock, { activity?.let(RemoteViews::choose) }, Modifier.fillMaxWidth())
-    Note(stringResource(R.string.remote_locked))
-    Power(state)
 }
 
 @Composable
@@ -428,14 +475,16 @@ private fun Thumbnail(screen: PcScreens.Screen, index: Int, selected: Boolean) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Power(state: RemoteState) {
-    if (!state.may(Access.POWER)) return
+    // Without Pairly the helper does it; it can't lock or sleep.
+    val helper = !state.connected
+    if (!helper && !state.may(Access.POWER)) return
     val context = LocalContext.current
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        if (!state.locked) TextButton(onClick = { PcControl.send(PcControlActions.LOCK) }) { Text(stringResource(R.string.remote_lock)) }
-        TextButton(onClick = { PcControl.send(PcControlActions.SLEEP) }) { Text(stringResource(R.string.remote_sleep)) }
+        if (!helper && !state.locked) TextButton(onClick = { PcControl.send(PcControlActions.LOCK) }) { Text(stringResource(R.string.remote_lock)) }
+        if (!helper) TextButton(onClick = { PcControl.send(PcControlActions.SLEEP) }) { Text(stringResource(R.string.remote_sleep)) }
         // A PC that doesn't say whether it is locked doesn't know how to restart either.
-        if (state.pc?.locked != null) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.remote_restart)) }
+        if (helper || state.pc?.locked != null) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.remote_restart)) }
         TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.remote_turn_off)) }
     }
     confirm?.let { restart ->

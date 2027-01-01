@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.pairly.android.R
+import dev.pairly.android.continuity.link.PcHelper
 import dev.pairly.android.continuity.link.UpSnap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,5 +40,16 @@ class PcPowerNoticeTest {
         assertTrue(UpSnap.isSetUp(context))
         UpSnap.onHost(context, "second")
         assertFalse(UpSnap.isSetUp(context))
+    }
+
+    @Test fun unlockingStaysWithItsPcAndLearnsWhereItIs() {
+        val prefs = context.getSharedPreferences("continuity_remote", Context.MODE_PRIVATE)
+        prefs.edit().putString("token", "x").putString("addresses", "192.168.1.4").commit()
+        PcHelper.onHost(context, "first", "100.64.0.2")
+        PcHelper.onHost(context, "first", "8.8.8.8")
+        PcHelper.onHost(context, "first", "pc.local")
+        assertEquals("100.64.0.2,192.168.1.4", prefs.getString("addresses", null))
+        PcHelper.onHost(context, "second", "192.168.1.9")
+        assertFalse(PcHelper.isSetUp(context))
     }
 }

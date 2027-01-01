@@ -182,8 +182,9 @@ public sealed class RemoteTests : IAsyncLifetime
     {
         var secret = Offer();
         for (var i = 0; i < Guard.Tries; i++) await EnrollAsync(new string('0', 32));
-        _clock.Now += Guard.Pause - Guard.Pause + TimeSpan.FromSeconds(1);
-        Assert.Null(_app.Services.GetRequiredService<Enrollment>().Finish(secret, "x", _phoneKey.ExportSubjectPublicKeyInfo(), null));
+        Assert.Equal(HttpStatusCode.Forbidden, (await EnrollAsync(secret)).StatusCode);
+        // Shut out by then, but setting up again at the PC still works.
+        Assert.Equal(HttpStatusCode.OK, (await EnrollAsync(Offer())).StatusCode);
     }
 
     [Fact]

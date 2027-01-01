@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.pairly.android.R
+import dev.pairly.android.continuity.link.RemoteLink
+import dev.pairly.android.continuity.ui.UnlockSetupDialog
 import dev.pairly.android.features.share.FileShareSender
 import dev.pairly.android.network.ConnectionPhase
 import dev.pairly.android.network.PairingLink
@@ -49,6 +51,7 @@ fun PairlyApp(
     val prefs by viewModel.preferences.prefsFlow.collectAsStateWithLifecycle()
     val whatsNew by viewModel.whatsNew.collectAsStateWithLifecycle()
     var linkAwaitingConfirmation by remember { mutableStateOf<PairingLink?>(null) }
+    var remoteLink by remember { mutableStateOf<RemoteLink?>(null) }
     val invalidLink = stringResource(R.string.scan_not_pairing_code)
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -72,7 +75,9 @@ fun PairlyApp(
     LaunchedEffect(incomingPairingLink) {
         if (incomingPairingLink == null) return@LaunchedEffect
         val link = PairingLink.parse(incomingPairingLink)
+        remoteLink = RemoteLink.parse(incomingPairingLink)
         onPairingLinkHandled()
+        if (remoteLink != null) return@LaunchedEffect
         when {
             link == null -> PairlyConnection.updateState(ConnectionPhase.Rejected, invalidLink)
             // Any app or web page can open such a link, so nothing connects before the user says so.
@@ -158,6 +163,8 @@ fun PairlyApp(
             if (prefs.onboardingDone) {
                 whatsNew?.let { WhatsNewSheet(it, onDismiss = viewModel::dismissWhatsNew) }
             }
+
+            remoteLink?.let { link -> UnlockSetupDialog(link) { remoteLink = null } }
 
             linkAwaitingConfirmation?.let { link ->
                 AlertDialog(
