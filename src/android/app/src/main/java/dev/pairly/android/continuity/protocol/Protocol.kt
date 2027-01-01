@@ -168,7 +168,9 @@ data class DeviceInfoPayload(
     /** The PC may show this phone's texts and calls (allowed in Settings). */
     val texts: Boolean? = null,
     /** It has mobile data to share as a hotspot. */
-    val hotspot: Boolean? = null
+    val hotspot: Boolean? = null,
+    /** It takes documents and sends changes back. */
+    val documents: Boolean? = null
 )
 
 /** A file one device sends another; from the PC, [token] names it at `/continuity/files/{token}`. */
@@ -317,8 +319,13 @@ data class Activity(
     /** The first words at the top of a page's view: a browser opening it scrolls there. */
     val textAnchor: String? = null,
     /** The PC handoff this activity continues; the PC validates its original recipient. */
-    val continuationId: String? = null
+    val continuationId: String? = null,
+    val document: ActivityDocument? = null
 )
+
+/** The document an activity shows: in the device list only its name, handed over with what it takes to fetch it. */
+@Serializable
+data class ActivityDocument(val name: String, val size: Long = 0, val id: String? = null, val token: String? = null, val editable: Boolean = false)
 
 @Serializable
 data class ActivityListPayload(val activities: List<Activity>, val presence: PresenceState)
@@ -330,7 +337,9 @@ data class PeerInfo(
     val kind: String,
     val online: Boolean,
     val presence: PresenceState,
-    val activities: List<Activity>
+    val activities: List<Activity>,
+    /** Takes documents. Older versions don't say so. */
+    val documents: Boolean = false
 )
 
 @Serializable
@@ -376,6 +385,8 @@ object ChoiceKinds {
     const val APP = "app"
     const val WEB = "web"
     const val STREAM = "stream"
+    /** The file a window shows, opened here; changes go back into it. */
+    const val DOCUMENT = "document"
 }
 
 @Serializable

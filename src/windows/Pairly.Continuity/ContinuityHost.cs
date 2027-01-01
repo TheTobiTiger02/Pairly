@@ -171,7 +171,7 @@ public sealed class ContinuityHost : IDisposable
     private void Connect(string id, long gen)
     {
         _online[id] = gen;
-        _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new { grants = (int)Granted(id), coordinator = Allows(id, Access.Discovery) ? Coordinator?.AbsoluteUri : null }));
+        _ = _link.SendAsync(id, Envelope.Create("access", Identity.HostId, new { grants = (int)Granted(id), documents = true, coordinator = Allows(id, Access.Discovery) ? Coordinator?.AbsoluteUri : null }));
         if (Sharing(id)) DeviceConnectionChanged?.Invoke(id, true);
         if (Allows(id, Access.Wake)) PublishWake();
     }

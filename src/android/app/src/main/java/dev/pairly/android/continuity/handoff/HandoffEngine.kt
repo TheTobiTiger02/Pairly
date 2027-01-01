@@ -14,6 +14,8 @@ import dev.pairly.android.continuity.ContinuitySettings
 import dev.pairly.android.continuity.apps.AppCatalog
 import dev.pairly.android.continuity.apps.Choices
 import dev.pairly.android.continuity.link.HandoffNotice
+import dev.pairly.android.continuity.documents.Documents
+import dev.pairly.android.continuity.documents.DocumentsActivity
 import dev.pairly.android.continuity.link.Link
 import dev.pairly.android.continuity.link.LinkDiagnostics
 import dev.pairly.android.continuity.protocol.Activity
@@ -302,7 +304,7 @@ object HandoffEngine {
     fun continueWith(activity: Activity, sourceDeviceId: String, targetDeviceId: String, ask: Boolean = false) {
         val context = appContext ?: return
         scope.launch {
-            val remembered = if (ask) null else Choices.remembered(activity, sourceDeviceId, targetDeviceId)
+            val remembered = if (ask) null else usual(activity, sourceDeviceId, targetDeviceId)
             val choice = remembered ?: run {
                 val offered = Choices.options(activity, targetDeviceId)
                 val options = offered?.options.orEmpty()
@@ -321,19 +323,28 @@ object HandoffEngine {
         }
     }
 
+    /** What was chosen for it before. An app alone can't show the document the window shows, so that goes first. */
+    private fun usual(activity: Activity, source: String, target: String) = Choices.remembered(activity, source, target)
+        ?.takeIf { activity.document == null || it.kind != ChoiceKinds.APP }
+
     /** What the PC shows in front, continued in an app of this phone. Says so when there is no more than the app itself to open. */
     fun continueInFront() {
         val context = appContext ?: return
         val pc = Link.peers.value.firstOrNull { it.kind == "pc" } ?: return
         fun say(text: Int) = Toast.makeText(context, context.tr(text), Toast.LENGTH_LONG).show()
         val activity = InFront.of(pc.activities) ?: return say(R.string.ho_nothing_pc)
-        if (activity.kind == ActivityKind.WindowStream && InFront.isBrowser(activity)) return say(R.string.front_extension)
+        if (activity.kind == ActivityKind.WindowStream && activity.document == null && InFront.isBrowser(activity)) return say(R.string.front_extension)
         scope.launch {
             // Its picture is already here; a second stream of the window would be no step further.
-            val remembered = Choices.remembered(activity, pc.deviceId, Link.deviceId)?.takeIf { it.kind != ChoiceKinds.STREAM }
+            val remembered = usual(activity, pc.deviceId, Link.deviceId)?.takeIf { it.kind != ChoiceKinds.STREAM }
             val choice = remembered ?: Choices.options(activity, Link.deviceId)?.options?.firstOrNull { it.kind != ChoiceKinds.STREAM }
-                ?: return@launch say(R.string.front_none)
-            if (activity.kind == ActivityKind.WindowStream) say(R.string.front_app_only)
+                ?: return@launch if (InFront.showsDocument(activity) && Documents.supported(context)) {
+                    // Which file it is isn't certain, so the user picks it.
+                    say(R.string.documents_unsure)
+                    Launcher.start(context, Intent(context, DocumentsActivity::class.java), activity.title)
+                    Unit
+                } else say(R.string.front_none)
+            if (activity.kind == ActivityKind.WindowStream && choice.kind != ChoiceKinds.DOCUMENT) say(R.string.front_app_only)
             pull(pc.deviceId, activity.id, activity.title, HandoffModes.AUTO, choice)
         }
     }
@@ -364,7 +375,7 @@ object HandoffEngine {
             ?.let { list -> if (activityId == null) list.firstOrNull() else list.firstOrNull { it.id == activityId } }
         val stream = when (choice?.kind) {
             ChoiceKinds.STREAM -> true
-            ChoiceKinds.APP, ChoiceKinds.WEB -> false
+            ChoiceKinds.APP, ChoiceKinds.WEB, ChoiceKinds.DOCUMENT -> false
             else -> mode == HandoffModes.STREAM || (known != null && continuesAsStream(known))
         }
         // An app or site the user picked opens straight away: it needs nothing from the other device.
@@ -491,7 +502,7 @@ object HandoffEngine {
             } else null
         val stream = when (chosen?.kind) {
             ChoiceKinds.STREAM -> true
-            ChoiceKinds.APP, ChoiceKinds.WEB -> false
+            ChoiceKinds.APP, ChoiceKinds.WEB, ChoiceKinds.DOCUMENT -> false
             else -> mode == HandoffModes.STREAM || candidate.kind == ActivityKind.WindowStream
         }
         begin(requestId, candidate, Link.deviceId, targetDeviceId, mode, chosen, standalone = standalone)

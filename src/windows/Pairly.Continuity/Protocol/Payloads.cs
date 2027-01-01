@@ -215,7 +215,8 @@ public sealed record PeerInfo(
     string Kind,
     bool Online,
     PresenceState Presence,
-    IReadOnlyList<Activity> Activities);
+    IReadOnlyList<Activity> Activities,
+    bool Documents = false);
 
 /// <summary>PC to phones: every other device in the group, including the PC itself.</summary>
 public sealed record PeersPayload(IReadOnlyList<PeerInfo> Peers);

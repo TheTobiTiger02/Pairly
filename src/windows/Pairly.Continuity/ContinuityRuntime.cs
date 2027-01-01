@@ -51,6 +51,8 @@ public sealed class ContinuityRuntime : IAsyncDisposable
             OpenInBrowser = (activity, browser) => mediaOpener.TryOpenAsync(activity, browser, CancellationToken.None),
             CaptureBrowserReturnTarget = Browser.CaptureReturnTarget
         };
+        Host.Documents.FileOf = id => Coordinator.LocalActivities.FirstOrDefault(item => item.Id == id)?.Window is { } window
+            && DesktopWindows.Describe(DesktopWindows.FromToken(window.WindowToken)) is { } shown ? Documents.DocumentService.Prepare(shown) : null;
         Host.Documents.Send = (target, path) => Host.Documents.Offer(path, target) is { } document ? Coordinator.SendDocumentAsync(target, document) : Task.CompletedTask;
         Host.MessageReceived += new RemoteViews(Host, Apps.Pc).ReceiveAsync;
         Presence.Changed += state =>

@@ -1,5 +1,11 @@
 package dev.pairly.android.ui.home
 
+import dev.pairly.android.continuity.documents.LocalDocument
+import dev.pairly.android.continuity.documents.DocumentsActivity
+import dev.pairly.android.continuity.documents.Documents
+import dev.pairly.android.continuity.documents.DocumentRow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.rounded.Description
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -126,15 +132,22 @@ fun HomeScreen(state: AppState, callbacks: HomeCallbacks, showPowerOffer: Boolea
     val unfinished = transfers.filter { it.state != Transfer.State.Done && it.state != Transfer.State.Cancelled }
     val recent = rememberRecent(transfers)
     val library = rememberLibrary(open)
+    val documents = rememberDocuments()
     ScreenList(contentPadding = PaddingValues(start = Space.l, end = Space.l, top = Space.l, bottom = Space.xxxl)) {
         item { PcHeader(state) }
         if (!connected) item { OfflineCard(state, callbacks) }
         if (connected && ContinueState.supported) item { Now(open, library, callbacks) }
+        if (documents.isNotEmpty()) item {
+            Column {
+                SectionLabel(stringResource(R.string.documents_title))
+                documents.forEach { DocumentRow(it) }
+            }
+        }
         item { SendRow(state, callbacks) }
         if (unfinished.isNotEmpty()) item {
             PairlyCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xs)) { unfinished.take(4).forEach { TransferRow(it) } }
         }
-        if (open.may(Access.FOLDERS) || library != null) item { FromPc(open, library?.name) }
+        if (open.ready || library != null) item { FromPc(open, library?.name) }
         if (recent.isNotEmpty()) item {
             Column {
                 Row {
@@ -168,6 +181,14 @@ private fun PcHeader(state: AppState) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
     }
+}
+
+/** The documents in use on this phone: the last few days' and whatever still needs a decision. */
+@Composable
+private fun rememberDocuments(): List<LocalDocument> {
+    val context = LocalContext.current
+    val all by remember { Documents.shelf(context).documents }.collectAsStateWithLifecycle()
+    return all.filter { it.state != LocalDocument.State.Synced || System.currentTimeMillis() - it.usedAt < 3L * 24 * 60 * 60 * 1000 }.take(3)
 }
 
 /** Not connected: what is going on, and the things that help. */
@@ -261,6 +282,8 @@ private fun FromPc(open: ContinueState, library: String?) {
     val context = LocalContext.current
     Column {
         SectionLabel(stringResource(R.string.home_from_pc))
+        if (open.ready) ListRow(stringResource(R.string.documents_title), icon = Icons.Rounded.Description,
+            onClick = { context.startActivity(android.content.Intent(context, DocumentsActivity::class.java)) })
         if (open.may(Access.FOLDERS)) ListRow(
             stringResource(R.string.pc_files_title), icon = Icons.Rounded.Folder,
             onClick = { context.startActivity(android.content.Intent(context, PcFilesActivity::class.java)) }

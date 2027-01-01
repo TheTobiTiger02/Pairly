@@ -26,8 +26,9 @@ public sealed class DocumentService : IDisposable
         Store = new DocumentStore(Path.Combine(host.StorageDirectory, "documents"));
         Store.Settled += (record, copy) =>
         {
-            if (copy is null) Announce(record, DocumentEvent.Saved);
-            else Announce(record, DocumentEvent.SavedBeside);
+            foreach (var device in host.Devices.GetDevices().Where(item => host.TrustOf(item.DeviceId) is { } key && record.Devices.Contains(key)))
+                if (host.SupportsDocuments(device.DeviceId)) _ = host.SendAsync(device.DeviceId, "document.settled", new { id = record.Id });
+            Announce(record, copy is null ? DocumentEvent.Saved : DocumentEvent.SavedBeside);
         };
         host.MessageReceived += ReceiveAsync;
     }
@@ -36,6 +37,9 @@ public sealed class DocumentService : IDisposable
 
     /// <summary>Sends a document to a device: (device, document). Set by the runtime.</summary>
     public Func<string, string, Task>? Send { get; set; }
+
+    /// <summary>The file the window of one of this PC's activities shows. Set by the runtime.</summary>
+    public Func<string, string?>? FileOf { get; set; }
 
     /// <summary>Something the person at this PC should know. Any thread.</summary>
     public event Action<DocumentRecord, DocumentEvent>? Happened;
@@ -85,7 +89,8 @@ public sealed class DocumentService : IDisposable
             case "document.get":
             {
                 var request = message.ReadRequired<DocumentRequest>();
-                if (request.Key is { } key && _offered.TryGetValue((deviceId, key), out var path) && Target(deviceId, request.Target) is { } target && Send is { } send)
+                var path = request.Key is { } key && _offered.TryGetValue((deviceId, key), out var offered) ? offered : request.Id is { } activity ? FileOf?.Invoke(activity) : null;
+                if (path is not null && Target(deviceId, request.Target) is { } target && Send is { } send)
                     await send(target, path);
                 break;
             }
@@ -105,12 +110,51 @@ public sealed class DocumentService : IDisposable
             {
                 var request = message.ReadRequired<DocumentRequest>();
                 if (_host.TrustOf(deviceId) is not { } key || Store.Find(request.Id ?? "") is not { } record || !record.Devices.Contains(key) || !File.Exists(record.Path)) break;
-                if (request.Target is null || request.Target == _host.Identity.HostId)
-                    Process.Start(new ProcessStartInfo(record.Path) { UseShellExecute = true });
+                if (request.Target is null || request.Target == _host.Identity.HostId) _ = Task.Run(() => ShowAsync(record));
                 else if (Target(deviceId, request.Target) is { } target && Send is { } send)
                     await send(target, record.Path);
                 break;
             }
+
+            case "document.versions":
+            {
+                var request = message.ReadRequired<DocumentRequest>();
+                if (Editable(deviceId, request.Id) is { } record)
+                    await _host.SendAsync(deviceId, "document.version.list", new
+                    {
+                        requestId = request.RequestId,
+                        versions = record.Versions.OrderByDescending(item => item.At).Select(item => new { key = item.File, at = item.At, size = item.Size })
+                    });
+                break;
+            }
+
+            case "document.restore":
+            {
+                var request = message.ReadRequired<DocumentRequest>();
+                if (Editable(deviceId, request.Id) is not { } record) break;
+                var done = record.Versions.FirstOrDefault(item => item.File == request.Key) is { } version && Store.Restore(record.Id, version);
+                await _host.SendAsync(deviceId, "document.ticket", new { requestId = request.RequestId, document = done ? new ActivityDocument(record.Name) : null });
+                break;
+            }
+        }
+    }
+
+    private DocumentRecord? Editable(string deviceId, string? id) => _host.TrustOf(deviceId) is { } key && Store.Find(id ?? "") is { } record
+        && record.Devices.Contains(key) && MayEdit(record, deviceId, key) ? record : null;
+
+    /// <summary>Opens the file here with the newest changes. A program that holds the old state is asked to close it first.</summary>
+    public async Task ShowAsync(DocumentRecord record)
+    {
+        if (record.Pending is not null)
+        {
+            await FileUsers.CloseAsync(record.Path, TimeSpan.FromSeconds(60));
+            Store.ApplyPending();
+        }
+
+        try { Process.Start(new ProcessStartInfo(record.Path) { UseShellExecute = true }); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            _host.Diagnostics.Record(DiagnosticsCategory.Handoff, "document.open", ex.Message, null, DiagnosticsSeverity.Warning);
         }
     }
 
@@ -122,8 +166,14 @@ public sealed class DocumentService : IDisposable
         var request = context.Request;
         var deviceId = request.Headers["X-Pairly-Device"].ToString();
         var token = request.Headers.Authorization.ToString();
-        if (!_host.IsConnected(deviceId) || !_host.Sharing(deviceId) || _host.TrustOf(deviceId) is not { } key
-            || !token.StartsWith("Bearer ", StringComparison.Ordinal) || Store.Authorize(id, key, token["Bearer ".Length..]) is not { } record)
+        if (!_host.IsConnected(deviceId) || !_host.Sharing(deviceId) || _host.TrustOf(deviceId) is not { } key)
+        {
+            // Not now; a 404 would say that the document is gone.
+            context.Response.StatusCode = (int)HttpStatusCode.ServiceUnavailable;
+            return;
+        }
+
+        if (!token.StartsWith("Bearer ", StringComparison.Ordinal) || Store.Authorize(id, key, token["Bearer ".Length..]) is not { } record)
         {
             context.Response.StatusCode = (int)HttpStatusCode.NotFound;
             return;
@@ -137,6 +187,7 @@ public sealed class DocumentService : IDisposable
     private async Task ReadAsync(HttpContext context, DocumentRecord record, string deviceId, string key)
     {
         context.Response.Headers["X-Pairly-Editable"] = MayEdit(record, deviceId, key) ? "1" : "0";
+        context.Response.Headers["X-Pairly-Waiting"] = record.Pending is null ? "0" : "1";
         if (Store.Newest(record) is not { } path)
         {
             context.Response.StatusCode = (int)HttpStatusCode.Gone;
@@ -192,10 +243,10 @@ public sealed class DocumentService : IDisposable
             if (state is UpdateState.Conflict) Announce(record, DocumentEvent.Conflict);
             await context.Response.WriteAsJsonAsync(new { state = state.ToString().ToLowerInvariant(), hash });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && !context.RequestAborted.IsCancellationRequested)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException && !context.RequestAborted.IsCancellationRequested)
         {
             _host.Diagnostics.Record(DiagnosticsCategory.Handoff, "document.failed", ex.Message, deviceId, DiagnosticsSeverity.Warning);
-            if (!context.Response.HasStarted) context.Response.StatusCode = (int)HttpStatusCode.InsufficientStorage;
+            if (!context.Response.HasStarted) context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
         }
         finally { try { File.Delete(incoming); } catch (IOException) { } }
     }

@@ -7,6 +7,10 @@ import dev.pairly.android.continuity.protocol.ActivityKind
 internal object InFront {
     private val BROWSERS = setOf("chrome", "msedge", "opera", "firefox", "brave", "vivaldi", "zen", "librewolf", "floorp", "arc")
 
+    private val DOCUMENT_APPS = setOf("acrobat", "acrord32", "sumatrapdf", "foxitpdfreader", "foxitphantompdf", "pdfxedit", "winword", "excel", "powerpnt", "soffice.bin", "notepad", "photos")
+
+    fun showsDocument(activity: Activity) = activity.window?.processName?.lowercase() in DOCUMENT_APPS
+
     fun isBrowser(activity: Activity) = activity.window?.processName?.lowercase() in BROWSERS
 
     /**

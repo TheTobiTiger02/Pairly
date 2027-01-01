@@ -40,6 +40,11 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Apps that open a document handed over by the PC. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:mimeType="*/*" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
@@ -208,6 +213,21 @@
             android:label="@string/views_title"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize" />
+
+        <provider
+            android:name=".continuity.documents.DocumentFiles"
+            android:authorities="${applicationId}.documents"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <receiver
+            android:name=".continuity.documents.DocumentActionReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".continuity.documents.DocumentsActivity"
+            android:exported="false"
+            android:label="@string/documents_title" />
 
         <activity
             android:name=".continuity.transfer.PcFilesActivity"

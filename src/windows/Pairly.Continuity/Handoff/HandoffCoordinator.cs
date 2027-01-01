@@ -858,7 +858,7 @@ public sealed class HandoffCoordinator : IDisposable
             {
                 var peers = devices
                     .Where(device => device.DeviceId != recipient.DeviceId)
-                    .Select(device => new PeerInfo(device.DeviceId, device.Name, device.Kind, device.Online, device.Presence, device.Activities))
+                    .Select(device => new PeerInfo(device.DeviceId, device.Name, device.Kind, device.Online, device.Presence, device.Activities, _host.SupportsDocuments(device.DeviceId)))
                     .ToArray();
                 await _host.SendAsync(recipient.DeviceId, MessageTypes.Peers, new PeersPayload(peers));
             }

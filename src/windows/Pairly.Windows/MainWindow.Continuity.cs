@@ -57,6 +57,11 @@ public partial class MainWindow
                 ContinueStatus.Text = Tr("Browser approval requested by ", "Browserfreigabe angefragt von ") + name;
                 if (MainTabs.SelectedIndex == 9) RenderContinue();
             });
+            runtime.Host.Documents.Store.Changed += () => Dispatcher.BeginInvoke(() =>
+            {
+                if (MainTabs.SelectedIndex == 9 && !_showAccess) RenderContinue();
+            });
+            runtime.Host.Documents.Happened += (record, what) => Dispatcher.BeginInvoke(() => DocumentHappened(record, what));
             _ = StartActivitySourcesAsync(runtime);
             RegisterContinueKeys();
         }
@@ -332,6 +337,7 @@ public partial class MainWindow
         if (host.WindowStreams.IsStreaming)
             ContinueRow(ContinueCard(Tr("Showing on your phone", "Wird auf dem Handy gezeigt")), Tr("A window of this PC", "Ein Fenster dieses PCs"), null,
                 MakeButton(Tr("Stop", "Beenden"), () => { host.WindowStreams.StopAll(); return Task.CompletedTask; }));
+        RenderDocuments(runtime);
         if (coordinator.History.Recent.Any())
         {
             var history = ContinueCard(Tr("Recent", "Zuletzt"));
@@ -374,6 +380,8 @@ public partial class MainWindow
                 Tr("Phone sound on this PC and PC sound on the phone.", "Handyton an diesem PC und PC-Ton auf dem Handy."));
             Allow(card, Access.Folders, Tr("Read shared folders", "Freigegebene Ordner lesen"),
                 Tr("Only the folders listed below, and nothing in them can be changed.", "Nur die Ordner unten, und darin lässt sich nichts ändern."));
+            Allow(card, Access.Documents, Tr("Edit documents I send", "Dokumente ändern, die ich sende"),
+                Tr("Changes come back into the file. Older versions are kept for 30 days.", "Änderungen kommen zurück in die Datei. Ältere Versionen bleiben 30 Tage erhalten."));
             Allow(card, Access.Power, Tr("Lock, sleep and turn off", "Sperren, Energie sparen und ausschalten"),
                 Tr("The phone can turn this PC off.", "Das Handy kann diesen PC ausschalten."));
             var more = ContinueMore(card, Tr("More", "Mehr"));
