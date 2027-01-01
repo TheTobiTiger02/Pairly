@@ -55,7 +55,7 @@ jobs:
             # Time-limited: if the emulator dropped after the tests, adb waits for it forever
             # ("waiting for device") and the job would hang until its 45-minute timeout.
             timeout 60 adb exec-out run-as dev.pairly.android tar c files/screenshots > screenshots.tar || true
-            timeout 60 adb logcat -d -t 600 > emulator-logcat.txt || true
+            timeout 60 adb logcat -d -t 20000 > emulator-logcat.txt || true
             test ! -f test-failed
 
       - name: Collect screenshots
