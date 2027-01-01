@@ -15,6 +15,7 @@ import androidx.pdf.annotation.content.PathPdfObject
 import androidx.pdf.annotation.content.StampAnnotation
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Opens documents so that earlier handwriting shows as exactly as the file holds it. */
@@ -30,11 +31,20 @@ class PdfExactLoader(private val loader: PdfLoader) : PdfLoader {
     }
 }
 
+private val ASK_AGAIN = longArrayOf(0, 50, 200)
+
 private class PdfExactDocument(private val document: EditablePdfDocument, file: File) : EditablePdfDocument by document {
     private val drawn by lazy { runCatching { PdfExactInk.read(file) }.getOrDefault(emptyList()) }
 
     override suspend fun getAnnotationsForPage(pageNum: Int): List<KeyedPdfAnnotation> {
-        val notes = document.getAnnotationsForPage(pageNum)
+        var notes = document.getAnnotationsForPage(pageNum)
+        // Right after opening, Android sometimes says that a page has no notes although it has, and
+        // the library would keep that answer: the notes, still in the file, would not be shown.
+        for (wait in ASK_AGAIN) {
+            if (notes.isNotEmpty()) break
+            delay(wait)
+            notes = document.getAnnotationsForPage(pageNum)
+        }
         return if (notes.isEmpty()) notes else withContext(Dispatchers.IO) { notes.map { runCatching { exact(it) }.getOrDefault(it) } }
     }
 
