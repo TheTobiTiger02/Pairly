@@ -1,0 +1,84 @@
+name: Signed test build
+
+# Actions → Signed test build → Run workflow. Signs Pairly.apk with the release key so it installs over the
+# released app, for trying a version on a real phone before its release. Publishes nothing: the APK is kept
+# as a file of the run for a few days. The repository is public, so anyone signed in to GitHub can download it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the test build, above the latest release and below the next one (e.g. 1.12.1)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the branch and version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # The release key only signs code that is on main.
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Pick 'main' in the 'Use workflow from' box."; exit 1; }
+          [[ "$VERSION" =~ ^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$ ]] || { echo "::error::The version must look like 1.2.3."; exit 1; }
+          code=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          latest=$(gh release view --json tagName --jq .tagName)
+          latest=${latest#v}
+          newest=$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)
+          [ "$VERSION" != "$latest" ] && [ "$newest" = "$VERSION" ] || { echo "::error::The version must be above the latest release $latest."; exit 1; }
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true # nothing from a build with the key may end up in a shared cache
+
+      - name: Build and sign
+        working-directory: src/android
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PAIRLY_ANDROID_KEYSTORE: ${{ runner.temp }}/release.p12
+          PAIRLY_ANDROID_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          PAIRLY_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PAIRLY_ANDROID_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          [ -n "$ANDROID_KEYSTORE_B64" ] || { echo "::error::The ANDROID_KEYSTORE_B64 secret is missing; see docs/releasing.md."; exit 1; }
+          trap 'rm -f "$PAIRLY_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 -d > "$PAIRLY_ANDROID_KEYSTORE"
+          ./gradlew --no-daemon :app:assembleRelease "-PPairlyVersionName=$VERSION" "-PPairlyVersionCode=$CODE"
+
+      - name: Check it can update the released app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out released
+          cp src/android/app/build/outputs/apk/release/app-release.apk out/Pairly.apk
+          gh release download --pattern Pairly.apk --dir released
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          certificate() { "$apksigner" verify --print-certs "$1" | grep -oP 'certificate SHA-256 digest: \K[0-9a-f]+' | sort -u; }
+          ours=$(certificate out/Pairly.apk)
+          theirs=$(certificate released/Pairly.apk)
+          [ -n "$ours" ] && [ "$ours" = "$theirs" ] || { echo "::error::Signed with a different key than the released app."; exit 1; }
+          echo "Signed like the released app. SHA-256 of the file: $(sha256sum out/Pairly.apk | cut -d ' ' -f 1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pairly-${{ inputs.version }}-test
+          path: out/Pairly.apk
+          if-no-files-found: error
+          retention-days: 7
