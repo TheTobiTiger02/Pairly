@@ -449,6 +449,9 @@ void Link::Serve(HANDLE pipe) {
             }
             CloseHandle(w.hEvent);
         }
+        // A refused sign-in takes the tile away again, so the user is left with the usual ways to sign in.
+        for (auto& m : out)
+            if (m.rfind(L"FAILED", 0) == 0 || (m.rfind(L"RESULT", 0) == 0 && m.compare(7, 2, std::wstring(L"0") + L'\0') != 0)) { _owner->Drop(); _owner->Changed(); }
     }
     if (reading) { DWORD n; CancelIoEx(pipe, &read); GetOverlappedResult(pipe, &read, &n, TRUE); }
     SecureZeroMemory(in, sizeof(in));
