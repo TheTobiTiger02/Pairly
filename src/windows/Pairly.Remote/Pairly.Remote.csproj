@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The helper that runs before anyone signs in: a Windows service, its installer and the sign-in add-on in one file. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>PairlyRemote</AssemblyName>
+    <RootNamespace>Pairly.Remote</RootNamespace>
+    <Product>Pairly Remote</Product>
+    <Description>Lets your paired phone unlock this PC.</Description>
+    <Company>Pairly</Company>
+    <ApplicationIcon>..\Pairly.Windows\Assets\Pairly.ico</ApplicationIcon>
+    <UnlockDll>$(MSBuildThisFileDirectory)$(BaseIntermediateOutputPath)unlock\PairlyUnlock.dll</UnlockDll>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="9.0.0" />
+    <InternalsVisibleTo Include="Pairly.Remote.Tests" />
+    <Using Include="Microsoft.AspNetCore.Builder;Microsoft.AspNetCore.Hosting;Microsoft.AspNetCore.Http;Microsoft.Extensions.DependencyInjection;Microsoft.Extensions.Hosting;Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <!-- dotnet build can't compile C++ projects, so the compiler is called directly. Needs Visual Studio's C++ tools. -->
+  <Target Name="BuildUnlock" BeforeTargets="AssignTargetPaths" Inputs="..\PairlyUnlock\PairlyUnlock.cpp;..\PairlyUnlock\PairlyUnlock.def;..\PairlyUnlock\build.cmd" Outputs="$(UnlockDll)">
+    <Exec Command="&quot;$(MSBuildThisFileDirectory)..\PairlyUnlock\build.cmd&quot; &quot;$(UnlockDll)&quot;" StandardOutputImportance="low" />
+  </Target>
+  <Target Name="EmbedUnlock" AfterTargets="BuildUnlock" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <EmbeddedResource Include="$(UnlockDll)" LogicalName="PairlyUnlock.dll" WithCulture="false" />
+    </ItemGroup>
+  </Target>
+</Project>
