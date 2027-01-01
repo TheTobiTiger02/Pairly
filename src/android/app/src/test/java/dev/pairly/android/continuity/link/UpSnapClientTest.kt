@@ -78,8 +78,9 @@ class UpSnapClientTest {
         assertEquals(UpSnapClient.Problem.NotAllowed, problem { upsnap.wake("someoneelse") })
         assertEquals(UpSnapClient.Problem.NotAllowed, problem { upsnap.wake("../settings") })
         assertEquals(UpSnapClient.Problem.Address, problem { UpSnapClient("not an address") })
-        server.close()
-        assertEquals(UpSnapClient.Problem.Unreachable, problem { client().signIn("phone", "right") })
+        // A port nothing ever listened on: closing the stand-in can still let one last connection through on Linux.
+        val unused = ServerSocket(0).use { it.localPort }
+        assertEquals(UpSnapClient.Problem.Unreachable, problem { UpSnapClient("127.0.0.1:$unused").signIn("phone", "right") })
     }
 
     @Test fun neverSendsALoginUnencryptedToTheInternet() {
