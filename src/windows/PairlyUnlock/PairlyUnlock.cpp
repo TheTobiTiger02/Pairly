@@ -53,8 +53,9 @@ class Provider;
 // ---------------------------------------------------------------------------------------------------------------------
 // The link to the service. The sign-in screen is the client, so a program cannot reach into it.
 // Messages are UTF-16, one per pipe message, with fields separated by a zero character.
-//   service -> screen:  UNLOCK, account SID, qualified user name, password
-//   screen -> service:  READY, scenario, session id  |  SUBMITTED  |  RESULT, status, substatus  |  EXPIRED  |  NOUSER
+//   service -> screen:  UNLOCK, account SID, qualified user name, password, and optionally "local" or "connected" to say
+//                       how the password is packed instead of going by what Windows says about the account
+//   screen -> service:  READY, scenario, session id  |  OFFERED, local or connected  |  SUBMITTED  |  RESULT, status, substatus  |  EXPIRED  |  NOUSER
 class Link {
 public:
     explicit Link(Provider* owner) : _owner(owner) {}
@@ -198,13 +199,18 @@ public:
     }
 
     // From the link thread.
-    void Offer(const std::wstring& sid, const std::wstring& fallbackUser, const wchar_t* password) {
+    void Offer(const std::wstring& sid, const std::wstring& fallbackUser, const wchar_t* password, const std::wstring& pack) {
         std::wstring user; bool local = true;
         if (!FindUser(sid, user, local)) {
             if (fallbackUser.empty()) { Send(L"NOUSER"); return; }
             user = fallbackUser;
             local = _wcsnicmp(user.c_str(), L"MicrosoftAccount\\", 17) != 0;
         }
+        if (pack == L"local" || pack == L"connected") {
+            local = pack == L"local";
+            if (!fallbackUser.empty()) user = fallbackUser;
+        }
+        Send(std::wstring(L"OFFERED") + L'\0' + (local ? L"local" : L"connected"));
         auto c = new (std::nothrow) Credential(this, _scenario, sid, user, local);
         if (!c) return;
         c->SetPassword(password);
@@ -426,8 +432,8 @@ void Link::Serve(HANDLE pipe) {
             else {
                 in[got / 2] = in[got / 2 + 1] = 0;
                 std::vector<const wchar_t*> f; const wchar_t* end = in + got / 2;
-                for (const wchar_t* p = in; p < end && f.size() < 4; p += wcslen(p) + 1) f.push_back(p);
-                if (f.size() == 4 && !wcscmp(f[0], L"UNLOCK")) { _owner->Offer(f[1], f[2], f[3]); expires = GetTickCount64() + CredentialLifetimeMs; }
+                for (const wchar_t* p = in; p < end && f.size() < 5; p += wcslen(p) + 1) f.push_back(p);
+                if (f.size() >= 4 && !wcscmp(f[0], L"UNLOCK")) { _owner->Offer(f[1], f[2], f[3], f.size() > 4 ? f[4] : L""); expires = GetTickCount64() + CredentialLifetimeMs; }
             }
             SecureZeroMemory(in, sizeof(in));
         }
