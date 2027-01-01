@@ -82,7 +82,7 @@ internal fun UnlockSetupDialog(link: RemoteLink, onClose: () -> Unit) {
         title = { Text(stringResource(if (done) R.string.unlock_done_title else R.string.unlock_dialog_title, link.pcName)) },
         text = { Text(problem ?: stringResource(if (done) R.string.unlock_done else if (working) R.string.unlock_setting_up else R.string.unlock_dialog_body)) },
         confirmButton = {
-            if (done || problem != null) TextButton(onClick = onClose) { Text(stringResource(R.string.action_done)) }
+            if (done || problem != null) TextButton(onClick = onClose) { Text(stringResource(if (done) R.string.action_done else android.R.string.ok)) }
             else TextButton(enabled = !working && activity != null, onClick = {
                 working = true
                 scope.launch {

@@ -73,6 +73,7 @@ internal static class Installer
 
         RemoveRule();
         Registry.LocalMachine.DeleteSubKeyTree(Listed, throwOnMissingSubKey: false);
+        Registry.LocalMachine.DeleteSubKeyTree(@"SYSTEM\CurrentControlSet\Services\EventLog\Application\Pairly Remote", throwOnMissingSubKey: false);
         if (!keepPhones && Directory.Exists(Store.Folder)) Directory.Delete(Store.Folder, recursive: true);
         foreach (var file in Directory.Exists(Folder) ? Directory.GetFiles(Folder) : [])
             if (!string.Equals(file, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) Remove(file);

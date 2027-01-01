@@ -34,7 +34,8 @@ internal sealed class SetupWindow : Window
         // The password and the code stay out of screenshots, recordings and remote views.
         SourceInitialized += (_, _) => SetWindowDisplayAffinity(new WindowInteropHelper(this).Handle, 0x11);
         SizeChanged += (_, _) => { var area = SystemParameters.WorkArea; if (Top + ActualHeight > area.Bottom) Top = Math.Max(area.Top, area.Bottom - ActualHeight - 12); };
-        Loaded += (_, _) => Go(ShowPhonesAsync);
+        // In front and with the keyboard, or the password would be typed into something else.
+        Loaded += (_, _) => { Topmost = true; Activate(); Topmost = false; Go(ShowPhonesAsync); };
         Closed += (_, _) => _step.Cancel();
     }
 

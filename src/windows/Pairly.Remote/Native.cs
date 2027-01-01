@@ -85,6 +85,7 @@ internal static unsafe partial class Native
 
     /// <summary>Lets a program without a console of its own write to the one it was started from.</summary>
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AttachConsole(uint process);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AllowSetForegroundWindow(uint process);
     [LibraryImport("kernel32.dll")] private static partial uint WTSGetActiveConsoleSessionId();
     [LibraryImport("wtsapi32.dll", EntryPoint = "WTSQuerySessionInformationW", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool WTSQuerySessionInformation(nint server, uint session, int what, out nint data, out uint size);

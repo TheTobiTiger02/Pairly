@@ -20,7 +20,7 @@ internal static class Program
                 // Started by a double-click: installs, and goes on with the installed copy, which only administrators can change.
                 case [] when IsAdministrator:
                     Installer.Install();
-                    Process.Start(new ProcessStartInfo(Installer.Program, ["setup"]) { WorkingDirectory = Installer.Folder })?.Dispose();
+                    using (var window = Process.Start(new ProcessStartInfo(Installer.Program, ["setup"]) { WorkingDirectory = Installer.Folder })!) Native.AllowSetForegroundWindow((uint)window.Id);
                     return 0;
                 case ["service"] when WindowsServiceHelpers.IsWindowsService():
                     await ServeAsync();
