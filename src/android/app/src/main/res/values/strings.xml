@@ -779,6 +779,7 @@
     <string name="direct_prompt_title">Control your PC fully</string>
     <string name="direct_prompt_detail">Includes questions for administrator rights, until you close the picture.</string>
     <string name="direct_refused">A rule on this PC blocks Ctrl+Alt+Del from other devices.</string>
+    <string name="direct_user">Someone else is signed in at the PC. This phone only controls the account it was set up for.</string>
     <string name="direct_update">Update Pairly Remote in Pairly on your PC first.</string>
     <string name="viewer_close">Close</string>
     <string name="viewer_controls">Controls</string>

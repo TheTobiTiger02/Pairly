@@ -97,6 +97,7 @@ class DirectControl(
                         next = null
                     }
                     "where" -> if (message.optString("where") == "open") { waiting.set(null); onPicture(null) }
+                    "user" -> say(activity.tr(R.string.direct_user))
                     "refused" -> say(activity.tr(R.string.direct_refused))
                 }
             }

@@ -12,13 +12,14 @@ internal interface IHands : IDisposable
 {
     Stream Tell { get; }
     Stream Hear { get; }
-    /// <summary>The PC's own display still shows what these hands reach.</summary>
+    /// <summary>The PC's own display still shows what these hands reach, and it is still that user's.</summary>
     bool InPlace { get; }
 }
 
 internal interface IHandsFactory
 {
-    IHands Start();
+    /// <summary>Null unless the user with this <paramref name="sid"/> is the one signed in at the PC. A phone set up by one user must not reach another's desktop.</summary>
+    IHands? Start(string sid);
     bool PressSecureKeys();
 }
 
@@ -69,7 +70,13 @@ internal sealed class Control(Vault vault, IHandsFactory hands, ILogger<Control>
         lock (_gate) { _current?.Cancel(); _current = stop; }
         try
         {
-            using var agent = hands.Start();
+            using var agent = hands.Start(phone.Sid);
+            if (agent is null)
+            {
+                await socket.SendAsync("""{"type":"user"}"""u8.ToArray(), WebSocketMessageType.Text, true, stop.Token);
+                return;
+            }
+
             log.LogInformation("{Phone} controls this PC, with administrator rights.", phone.Name);
             await socket.SendAsync("""{"type":"ready"}"""u8.ToArray(), WebSocketMessageType.Text, true, stop.Token);
             using var turn = new SemaphoreSlim(1);
@@ -149,12 +156,14 @@ internal sealed class RealHands : IHandsFactory
     private sealed class Started : IHands
     {
         private readonly AnonymousPipeServerStream _tell = new(PipeDirection.Out, HandleInheritability.Inheritable), _hear = new(PipeDirection.In, HandleInheritability.Inheritable);
-        private readonly uint _session = Native.ConsoleSession;
+        private readonly uint _session;
+        private readonly string _sid;
         private readonly Process _process;
         private int _gone;
 
-        public Started()
+        public Started(uint session, string sid)
         {
+            (_session, _sid) = (session, sid);
             try { _process = Sessions.StartAgent(_session, _tell.GetClientHandleAsString(), _hear.GetClientHandleAsString()); }
             catch { _tell.Dispose(); _hear.Dispose(); throw; }
             _tell.DisposeLocalCopyOfClientHandle();
@@ -163,7 +172,7 @@ internal sealed class RealHands : IHandsFactory
 
         public Stream Tell => _tell;
         public Stream Hear => _hear;
-        public bool InPlace => _session == Native.ConsoleSession;
+        public bool InPlace => IsTheirs(_session, _sid);
 
         public void Dispose()
         {
@@ -176,6 +185,8 @@ internal sealed class RealHands : IHandsFactory
         }
     }
 
-    public IHands Start() => new Started();
+    private static bool IsTheirs(uint session, string sid) => session == Native.ConsoleSession && Native.ConsoleUser?.Sid == sid;
+
+    public IHands? Start(string sid) => Native.ConsoleSession is var session && IsTheirs(session, sid) ? new Started(session, sid) : null;
     public bool PressSecureKeys() => Sessions.PressSecureKeys();
 }

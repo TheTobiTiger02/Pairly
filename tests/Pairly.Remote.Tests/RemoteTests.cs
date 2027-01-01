@@ -45,7 +45,8 @@ public sealed class RemoteTests : IAsyncLifetime
         public Stream Told => _tell.Reader.AsStream();
         public Stream Say => _hear.Writer.AsStream();
         public bool InPlace { get; set; } = true;
-        public IHands Start() => this;
+        public string SignedIn = "S-1-5-21-1";
+        public IHands? Start(string sid) => sid == SignedIn ? this : null;
         public bool PressSecureKeys() { Pressed++; return SecureKeys; }
         public void Dispose() => Gone = true;
     }
@@ -311,6 +312,16 @@ public sealed class RemoteTests : IAsyncLifetime
         }
 
         await Assert.ThrowsAsync<System.Net.WebSockets.WebSocketException>(async () => (await ControlAsync(new byte[32])).Dispose());
+    }
+
+    [Fact]
+    public async Task APhoneDoesNotReachAnotherUsersDesktop()
+    {
+        await PairAsync();
+        _hands.SignedIn = "S-1-5-21-2";
+        using var socket = await ControlAsync(await KeyAsync());
+        Assert.Contains("user", await HearAsync(socket));
+        Assert.Null(await HearAsync(socket));
     }
 
     [Fact]

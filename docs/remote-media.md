@@ -71,7 +71,7 @@ Unlocks and refusals are in the Windows event log under **Application → Pairly
 
 Windows keeps ordinary programs, and so Pairly, away from questions for administrator rights and from programs that have them. With Pairly Remote set up, the desktop view says when that is the case and offers **Show it** or **Control it**. After a fingerprint, everything you tap and type goes straight to the service until you close the picture. It also shows the lock screen and adds **Keys → Security screen** (Ctrl+Alt+Del).
 
-The phone never takes this way through Pairly itself: any program on the PC could then say yes to its own question. Ask yourself at every prompt whether you started it, as you would at the PC. Each start and end is in the event log. Removing the phone ends it within seconds. It works in the desktop view, not in the view of a single window.
+The phone never takes this way through Pairly itself: any program on the PC could then say yes to its own question. Ask yourself at every prompt whether you started it, as you would at the PC. Each start and end is in the event log. Removing the phone, or another user signing in, ends it within seconds. It works in the desktop view, not in the view of a single window.
 
 Windows accepts Ctrl+Alt+Del from a service only with the policy "Disable or enable software Secure Attention Sequence". If it isn't set, Pairly Remote sets it for half a second and removes it again. If somebody set it against that, it stays that way and the phone says so.
 

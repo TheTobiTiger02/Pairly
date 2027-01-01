@@ -779,6 +779,7 @@
     <string name="direct_prompt_title">PC vollständig steuern</string>
     <string name="direct_prompt_detail">Auch Fragen nach Administratorrechten, bis du das Bild schließt.</string>
     <string name="direct_refused">Eine Richtlinie auf diesem PC sperrt Strg+Alt+Entf von anderen Geräten.</string>
+    <string name="direct_user">Am PC ist jemand anderes angemeldet. Dieses Handy steuert nur das Konto, für das es eingerichtet ist.</string>
     <string name="direct_update">Aktualisiere zuerst Pairly Remote in Pairly auf deinem PC.</string>
     <string name="viewer_close">Schließen</string>
     <string name="viewer_controls">Steuerung</string>
