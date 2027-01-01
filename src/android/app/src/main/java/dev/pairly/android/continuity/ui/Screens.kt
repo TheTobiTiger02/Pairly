@@ -94,10 +94,12 @@ internal fun PcActivityCard(activity: Activity, state: ContinueState, library: P
     val preferences by Choices.preferences.collectAsStateWithLifecycle()
     val pc = state.pc ?: return
     val recording = library?.takeIf { it.matches(activity) && pc.deviceId == Link.hostId && state.grants and Access.REMOTE != 0 }
-    val streams = recording == null && (activity.kind == ActivityKind.WindowStream ||
+    val document = activity.document
+    val streams = recording == null && document == null && (activity.kind == ActivityKind.WindowStream ||
         (activity.content?.provider == "unknown" && activity.window != null))
+    val tablet = document?.let { dev.pairly.android.continuity.documents.others(state.otherPhones).firstOrNull() }
     ActivityCard(
-        activity,
+        if (document == null) activity else activity.copy(title = document.name),
         where = when {
             activity.playback?.playing == true -> stringResource(R.string.now_playing_pc)
             activity.playback != null -> stringResource(R.string.now_paused_pc)
@@ -113,7 +115,9 @@ internal fun PcActivityCard(activity: Activity, state: ContinueState, library: P
         enabled = state.ready,
         remote = RemoteControl { action, position, volume -> HandoffEngine.command(pc.deviceId, activity.id, action, position, volume) },
         showVolume = detailed,
-        secondaryAction = if (detailed && !streams && activity.window != null && (recording == null || state.grants and Access.STREAM != 0)) {
+        secondaryAction = if (tablet != null) CardAction(stringResource(R.string.documents_on, tablet.name)) {
+            dev.pairly.android.continuity.documents.Documents.openFrom(activity, tablet.deviceId)
+        } else if (detailed && !streams && activity.window != null && (recording == null || state.grants and Access.STREAM != 0)) {
             CardAction(stringResource(R.string.watch_here)) { HandoffEngine.pull(pc.deviceId, activity.id, activity.title, HandoffModes.STREAM) }
         } else null,
         choiceLabel = remember(preferences, activity) { rememberedLabel(activity, pc.deviceId, Link.deviceId) },

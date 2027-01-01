@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
@@ -141,7 +142,7 @@ fun ChoiceSheetHost() {
                     OptionIcon(option, current.targetIsPhone)
                     Spacer(Modifier.width(Tokens.Space3))
                     Column(Modifier.weight(1f)) {
-                        Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(if (option.kind == ChoiceKinds.DOCUMENT) stringResource(R.string.choose_open_file) else option.label, style = MaterialTheme.typography.bodyLarge)
                         Text(describe(option, current.targetIsPhone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -175,6 +176,7 @@ private fun OptionIcon(option: HandoffChoice, targetIsPhone: Boolean) {
 private fun glyphFor(option: HandoffChoice): ImageVector = when (option.kind) {
     ChoiceKinds.WEB -> Icons.Rounded.Language
     ChoiceKinds.STREAM -> Icons.Rounded.Cast
+    ChoiceKinds.DOCUMENT -> Icons.Rounded.Description
     ChoiceKinds.DEFAULT -> Icons.Rounded.PlayCircle
     else -> Icons.Rounded.Computer
 }
@@ -184,6 +186,7 @@ private fun describe(option: HandoffChoice, targetIsPhone: Boolean): String = wh
     ChoiceKinds.DEFAULT -> stringResource(R.string.choose_same)
     ChoiceKinds.WEB -> option.url?.removePrefix("https://")?.removeSuffix("/") ?: stringResource(R.string.choose_site)
     ChoiceKinds.STREAM -> stringResource(if (targetIsPhone) R.string.choose_watch else R.string.choose_show)
+    ChoiceKinds.DOCUMENT -> stringResource(R.string.choose_document)
     else -> stringResource(if (targetIsPhone) R.string.choose_app_phone else R.string.choose_app_pc)
 }
 

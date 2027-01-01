@@ -74,6 +74,12 @@ public sealed class WindowSource : IActivitySource, IDisposable
         }
 
         Changed?.Invoke();
+        // Asking Windows takes a moment, and only some windows show a document.
+        if (_current.Kind == ActivityKind.WindowStream && Documents.DocumentFinder.Find(window) is { } document && _current?.Window?.WindowToken == token)
+        {
+            _current = _current with { Document = new ActivityDocument(Path.GetFileName(document)) };
+            Changed?.Invoke();
+        }
     }
 
     public void Dispose() => _timer.Dispose();

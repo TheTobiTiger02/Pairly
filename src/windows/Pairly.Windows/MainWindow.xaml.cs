@@ -740,6 +740,9 @@ public partial class MainWindow : Window
             case ["folder", var folder] when Directory.Exists(folder):
                 StartShell(folder);
                 break;
+            case ["document", var document] when _continuity?.Host.Documents is { } documents && documents.Store.Find(document) is { } record:
+                await documents.ShowAsync(record);
+                break;
             case ["dashboard", ..]:
                 ShowDashboard();
                 break;

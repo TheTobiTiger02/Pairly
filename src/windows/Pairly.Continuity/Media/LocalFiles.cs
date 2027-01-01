@@ -115,12 +115,7 @@ public sealed class LocalFiles
         string? found = null;
         try
         {
-            using var searcher = new ManagementObjectSearcher($"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {processId}");
-            foreach (var process in searcher.Get())
-            {
-                var commandLine = process["CommandLine"] as string ?? string.Empty;
-                found = SplitArguments(commandLine).Skip(1).LastOrDefault(IsMediaFile);
-            }
+            found = SplitArguments(CommandLine(processId)).Skip(1).LastOrDefault(IsMediaFile);
         }
         catch (Exception)
         {
@@ -129,6 +124,16 @@ public sealed class LocalFiles
 
         _commandLineCache[processId] = (DateTime.UtcNow, found);
         return found;
+    }
+
+    internal static string CommandLine(int processId)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher($"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {processId}");
+            return searcher.Get().Cast<ManagementBaseObject>().Select(process => process["CommandLine"] as string).FirstOrDefault() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return string.Empty; }
     }
 
     private static string? FileFromRecent(string title)
@@ -194,7 +199,7 @@ public sealed class LocalFiles
         }
     }
 
-    private static string? ShortcutTarget(string path)
+    internal static string? ShortcutTarget(string path)
     {
         try
         {

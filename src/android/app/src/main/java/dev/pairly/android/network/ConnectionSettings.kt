@@ -266,6 +266,7 @@ class ConnectionSettings(context: Context) {
             dev.pairly.android.continuity.link.UpSnap.remove(appContext)
             dev.pairly.android.continuity.link.PcHelper.remove(appContext)
             dev.pairly.android.continuity.remote.PcPower.forget(appContext)
+            dev.pairly.android.continuity.documents.Documents.forgetPc(appContext)
             dev.pairly.android.continuity.options(appContext).edit().clear().apply()
         }
         preferences.edit()

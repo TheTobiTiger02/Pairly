@@ -121,7 +121,7 @@ object ContinuitySession {
         Link.send(MessageTypes.DEVICE_INFO, DeviceInfoPayload(Build.MODEL, Build.MODEL,
             screenWidth = screen.widthPixels, screenHeight = screen.heightPixels,
             audioCodecs = dev.pairly.android.continuity.stream.OpusAudio.decodable,
-            wakeRelay = if (relay) WakeRelay.addresses() else null))
+            wakeRelay = if (relay) WakeRelay.addresses() else null, documents = true))
         if (grants and Access.MEDIA_CHANNEL != 0 && !MediaChannel.isOpen) Link.send(MessageTypes.MEDIA_CHANNEL, JsonObject(emptyMap()))
         else if (grants and Access.MEDIA_CHANNEL == 0) MediaChannel.close()
     }
@@ -142,6 +142,7 @@ object ContinuitySession {
                 if (grants and Access.WAKE == 0) WakeRelay.forget(ctx)
                 dev.pairly.android.continuity.remote.PcControl.clear()
                 refresh(ctx)
+                dev.pairly.android.continuity.documents.Documents.onAccess(ctx, msg.payload.jsonObject)
             }
             MessageTypes.HOST_ENDPOINTS -> if (grants and Access.WAKE != 0) {
                 val data = msg.read<HostEndpointsPayload>()
@@ -176,6 +177,8 @@ object ContinuitySession {
             MessageTypes.FILE_OFFER -> if (grants and Access.FOLDERS != 0) dev.pairly.android.continuity.transfer.FileTransfers.onOffer(ctx, msg.read())
             MessageTypes.HOTSPOT_OPEN -> if (grants and Access.HOTSPOT != 0 && enabled(ctx, "hotspot")) dev.pairly.android.continuity.telephony.Hotspot.open(ctx)
             else -> if (enabled(ctx, "handoff") && grants and Access.HANDOFF != 0) when (msg.type) {
+                "document.recents", "document.ticket", "document.version.list", "document.settled" ->
+                    dev.pairly.android.continuity.documents.Documents.receive(ctx, msg)
                 MessageTypes.PEERS -> {
                     Link.setPeers(msg.read<PeersPayload>().peers)
                     ContinuityNotifications.updateLink(ctx)

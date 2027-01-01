@@ -72,6 +72,17 @@ The optional Windows service answers on HTTPS port 7820 before anyone has signed
 
 Five failures block an address for 15 minutes (429). 401 means the phone was removed on the PC.
 
+## Documents
+
+Both sides say that they take documents: the phone with `documents` in `device.info`, the PC with `documents` in `access` and per device in `peers`. Older versions ignore the fields and get nothing. An activity whose window shows a document has `document: {name}`; only when it is handed over (choice kind `document`) does it also carry `size`, `id`, `token` and `editable`.
+
+`GET` and `PUT /continuity/documents/{id}` on the pinned HTTPS port take `Authorization: Bearer <token>` and `X-Pairly-Device`. The token is an HMAC over the document and the device's trust key; the connection, the handoff permission and, for `PUT`, **Edit documents I send** (8192) are checked every time. A document the device created itself stays editable by it.
+
+- `GET`: `X-Pairly-Have` (SHA-256 of the copy there) gives 304 when nothing changed. The reply has `X-Pairly-Hash`, `X-Pairly-Editable` and `X-Pairly-Waiting`. 410: the file is gone; 503: not connected.
+- `PUT`: `X-Pairly-Hash` of the content, `X-Pairly-Base` of the content it started from, and `X-Pairly-Mode` `ask`, `replace` or `copy`. The reply's `state` is `saved`, `waiting` (a program has the file open), `conflict` or `missing`; the last two change nothing.
+
+Session messages from the phone: `document.recent` (needs remote or desktop control; answered with `document.recents`, keys valid for that device only), `document.get {key or activity id, target}`, `document.open {id, target}`, `document.create {name}` and `document.restore {id, key}` (answered with `document.ticket`), `document.versions {id}` (answered with `document.version.list`). The PC sends `document.settled {id}` when a waiting change is in the file.
+
 ## Optional Continue extension
 
 A configured desktop advertises `continuityVersion = 1` in `session.ready`. Older peers can ignore it. An authenticated physical phone sends `continuity.v1` with an inner version-1 envelope containing type, sender deviceId, id, timestamp and payload. The initial hello declares handoff participation. The PC replies with access flags. Changes to participation or grants take effect during the session.

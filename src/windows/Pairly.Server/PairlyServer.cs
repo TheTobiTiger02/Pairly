@@ -362,6 +362,7 @@ public sealed class PairlyServer
             if ((context.Request.Path.StartsWithSegments("/ws/v1/session")
                     && (context.Request.IsHttps || isLoopback))
                 || (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/continuity/files"))
+                || (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/continuity/documents"))
                 || isLoopback)
             {
                 await next();
@@ -400,6 +401,12 @@ public sealed class PairlyServer
                 }, null, 1000, 1000) : null;
             try { await Results.File(path, enableRangeProcessing: true).ExecuteAsync(ctx); }
             finally { if (guard != null) await guard.DisposeAsync(); }
+        });
+
+        app.MapMethods("/continuity/documents/{id}", ["GET", "PUT"], async (string id, HttpContext ctx) =>
+        {
+            if (ctx.Request.IsHttps && continuity.Document is { } handle) await handle(ctx, id);
+            else ctx.Response.StatusCode = StatusCodes.Status404NotFound;
         });
 
         app.MapGet("/", (HostIdentity identity) => Results.Ok(new

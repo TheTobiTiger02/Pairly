@@ -35,6 +35,7 @@ object Openers {
         if (listOfNotNull(choice?.url, activity.url).any { Uri.parse(it).scheme?.lowercase() !in schemes })
             return OpenResult(HandoffStatus.Failed, "Unsupported link")
         when (choice?.kind) {
+            ChoiceKinds.DOCUMENT -> return dev.pairly.android.continuity.documents.Documents.open(context, activity)
             ChoiceKinds.WEB -> (choice.url ?: activity.url)?.let { url ->
                 val target = if (choice.url == null) ContentLinks.withTextAnchor(url, activity.textAnchor) else url
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target))

@@ -9,7 +9,7 @@ public sealed record HandoffIntent(string SourceDeviceId, string TargetDeviceId,
     public bool Streaming => Choice?.Kind switch
     {
         ChoiceKinds.Stream => true,
-        ChoiceKinds.App or ChoiceKinds.Web => false,
+        ChoiceKinds.App or ChoiceKinds.Web or ChoiceKinds.Document => false,
         _ => Mode == HandoffModes.Stream || Activity is { } activity && HandoffCoordinator.ContinuesAsStream(activity)
     };
 }
@@ -145,7 +145,7 @@ public sealed class HandoffHistory
     }
 
     /// <summary>The activity without its picture: the timeline travels and is stored, the artwork needn't be.</summary>
-    private static Activity Bare(Activity activity) => activity with { ArtworkJpegBase64 = null };
+    private static Activity Bare(Activity activity) => activity with { ArtworkJpegBase64 = null, Document = activity.Document is { } document ? new ActivityDocument(document.Name) : null };
 
     private void SaveLocked()
     {
