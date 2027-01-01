@@ -38,6 +38,8 @@ private class PdfExactDocument(private val document: EditablePdfDocument, file: 
         return if (notes.isEmpty()) notes else withContext(Dispatchers.IO) { notes.map { runCatching { exact(it) }.getOrDefault(it) } }
     }
 
+    // Lint knows only PathOps, which the library keeps to itself; PathInput's are the same values.
+    @android.annotation.SuppressLint("WrongConstant")
     private fun exact(note: KeyedPdfAnnotation): KeyedPdfAnnotation {
         val stamp = note.annotation as? StampAnnotation ?: return note
         val path = stamp.pdfObjects.singleOrNull() as? PathPdfObject ?: return note
