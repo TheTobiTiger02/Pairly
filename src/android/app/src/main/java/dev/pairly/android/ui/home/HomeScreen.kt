@@ -188,7 +188,7 @@ private fun PcHeader(state: AppState) {
 private fun rememberDocuments(): List<LocalDocument> {
     val context = LocalContext.current
     val all by remember { Documents.shelf(context).documents }.collectAsStateWithLifecycle()
-    return all.filter { it.state != LocalDocument.State.Synced || System.currentTimeMillis() - it.usedAt < 3L * 24 * 60 * 60 * 1000 }.take(3)
+    return all.filter { it.state != LocalDocument.State.Synced || System.currentTimeMillis() - it.usedAt < 3L * 24 * 60 * 60 * 1000 }.take(2)
 }
 
 /** Not connected: what is going on, and the things that help. */

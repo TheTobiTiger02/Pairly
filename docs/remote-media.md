@@ -75,6 +75,20 @@ Pairly on the PC starts with Windows sign-in. With Pairly Remote the phone asks 
 
 After **Turn off** the phone watches for ten minutes whether the PC comes back on by itself, and says so. It can see that through UpSnap, or when Pairly connects again.
 
+## Documents
+
+A PDF, Office file, text file or picture that is open on the PC can be continued on a phone or tablet, and changes come back into the same file.
+
+- **From the PC to the phone:** Home shows the document that is in front on the PC with **Continue here**; the button of the same name in the desktop view does the same. **Documents** also lists what was opened lately on the PC. Word, Excel and PowerPoint say which file a window shows, and unsaved changes are saved first. For other programs Pairly compares the window's title with the files the program has open or opened lately. With two files of the same name, or any other doubt, it shows no document and you pick one from the list.
+- **The app:** Pairly asks once per kind of file and remembers it. The menu beside a document opens it in another app.
+- **Changes:** allow **Edit documents I send** for the device on the PC (off by default; without it the phone only gets a copy to read). An app that saves into the file sends the change back with every save. An app that works on its own copy needs **Share**, then **Pairly**, then **Update on the PC**.
+- **Send back** opens the document on the PC again, **Open on …** on another paired device. Both go through the PC.
+- **From the phone to the PC:** share a document to Pairly and choose **Open on the PC**. It is stored in Downloads\Pairly.
+
+What was in the file before is kept for 30 days and can be restored on either side; several saves within ten minutes count as one. If a program on the PC has the file open, the change waits and Pairly offers to close and reopen it. If the file changed on both sides, nothing is overwritten and the phone asks which version to keep, or keeps both. Without a connection, changes wait on the phone.
+
+Which page you were on is not carried over. Unsaved changes in programs other than Office stay there.
+
 ## Native player
 
 The PC owns the recordings, chat index, preview frames, bookmarks and progress. Pairly uses a same-user Windows named pipe and scoped HTTPS file tickets. It does not bundle personal recordings, chat or the Windows player. A supported player must be running. Give library access only to a phone you trust to read recordings, edit highlights, update playback and chat settings and request exports.

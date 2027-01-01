@@ -146,6 +146,7 @@ class DocumentShelf(private val folder: File, private val remote: DocumentRemote
     }
 
     fun forget(id: String) = drop(id)
+    fun forgetIfSent(document: LocalDocument): Boolean = !hasChange(document).also { if (!it) drop(document.id) }
 
     fun opened(id: String) { writers.merge(id, 1, Int::plus) }
     fun closed(id: String) { writers.computeIfPresent(id) { _, count -> (count - 1).takeIf { it > 0 } } }

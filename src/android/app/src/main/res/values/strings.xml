@@ -817,7 +817,7 @@
     <string name="documents_update">Update on the PC</string>
     <string name="documents_save_pc">Save in Downloads on the PC</string>
     <string name="documents_sent_on">Opening on the other device</string>
-    <string name="documents_saves_back">Changes are saved back to the PC</string>
+    <string name="documents_saves_back">Saves back to the PC</string>
     <string name="documents_saved_at">Saved to the PC: %1$s</string>
     <string name="documents_read_only">Read only. Changes can be allowed on the PC.</string>
     <string name="documents_unsent">Saved here. Goes to the PC once it can be reached.</string>
@@ -840,5 +840,6 @@
     <string name="documents_failed">Couldn’t get the file from your PC.</string>
     <string name="documents_no_app">No app on this phone opens this kind of file.</string>
     <string name="documents_not_found">The PC can’t tell which file this window shows anymore.</string>
+    <string name="choose_open_file">Open the file</string>
     <string name="choose_document">The file itself. Changes go back to the PC.</string>
 </resources>

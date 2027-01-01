@@ -19,6 +19,8 @@ PC grants separately control handoff, shared history, input, window streaming an
 
 Data is stored only on your devices: the PC keeps pairing data protected with Windows DPAPI and short-lived caches for photos and clipboard transfers; the phone keeps the trusted PC encrypted with Android Keystore.
 
+Documents you continue on another device are copied there, into storage only Pairly and the app you open them with can read. Windows keeps the versions they replaced for 30 days, and a protected list of which document went to which device. Unused copies on the phone are deleted after 30 days; **Forget PC** deletes them at once, except changes that never reached the PC. Apps you open a document with may keep copies of their own.
+
 Windows keeps a protected handoff history of up to 40 entries from the last 30 days, including activity details needed to reopen them. Clear it from Continue. Browser approvals, folder choices, app choices and device preferences persist locally. Removing access prevents future requests. Copies already saved on other devices remain there.
 
 ## Network requests outside your local network

@@ -817,7 +817,7 @@
     <string name="documents_update">Am PC aktualisieren</string>
     <string name="documents_save_pc">Am PC unter Downloads speichern</string>
     <string name="documents_sent_on">Öffnet auf dem anderen Gerät</string>
-    <string name="documents_saves_back">Änderungen werden am PC gespeichert</string>
+    <string name="documents_saves_back">Speichert am PC</string>
     <string name="documents_saved_at">Am PC gespeichert: %1$s</string>
     <string name="documents_read_only">Nur lesen. Änderungen lassen sich am PC erlauben.</string>
     <string name="documents_unsent">Hier gespeichert. Geht an den PC, sobald er erreichbar ist.</string>
@@ -840,5 +840,6 @@
     <string name="documents_failed">Die Datei konnte nicht vom PC geholt werden.</string>
     <string name="documents_no_app">Keine App auf diesem Handy öffnet diese Art von Datei.</string>
     <string name="documents_not_found">Der PC erkennt nicht mehr, welche Datei dieses Fenster zeigt.</string>
+    <string name="choose_open_file">Datei öffnen</string>
     <string name="choose_document">Die Datei selbst. Änderungen gehen zurück an den PC.</string>
 </resources>

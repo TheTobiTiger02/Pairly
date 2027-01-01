@@ -1,5 +1,8 @@
 package dev.pairly.android.continuity.documents
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -75,7 +78,8 @@ private fun DocumentsScreen(onExit: () -> Unit) {
     val here by Documents.shelf(context).documents.collectAsStateWithLifecycle()
     val recent by Documents.recent.collectAsStateWithLifecycle()
     val mayAsk = status.isReady && Documents.supported(context) && ContinuitySession.grants and (Access.REMOTE or Access.DESKTOP) != 0
-    LaunchedEffect(mayAsk) { if (mayAsk) Documents.askRecent() }
+    // Each time the screen comes to the front: something else may be open on the PC by now.
+    LifecycleResumeEffect(mayAsk) { if (mayAsk) Documents.askRecent(); onPauseOrDispose { } }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         DetailTopBar(stringResource(R.string.documents_title), onExit)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = Space.l)) {
@@ -154,12 +158,12 @@ private fun ChooseVersion(document: LocalDocument, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(document.name) },
         text = {
-            Column {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { Column {
                 Text(stringResource(if (gone) R.string.documents_gone_detail else R.string.documents_conflict_detail))
                 if (!gone) ListRow(stringResource(R.string.documents_keep_both), onClick = { pick(Resolution.Both) })
                 ListRow(stringResource(if (gone) R.string.documents_save_again else R.string.documents_keep_mine), onClick = { pick(Resolution.Mine) })
                 if (!gone) ListRow(stringResource(R.string.documents_keep_pc), onClick = { pick(Resolution.Pc) })
-            }
+            } }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } }
     )
@@ -175,7 +179,7 @@ private fun Versions(document: LocalDocument, onClose: () -> Unit) {
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.documents_versions)) },
         text = {
-            Column {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) { Column {
                 when {
                     failed -> Text(stringResource(R.string.share_not_connected))
                     found?.isEmpty() == true -> Text(stringResource(R.string.documents_versions_none))
@@ -187,7 +191,7 @@ private fun Versions(document: LocalDocument, onClose: () -> Unit) {
                             onClick = { onClose(); Documents.restore(context, document, version) })
                     }
                 }
-            }
+            } }
         },
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.action_cancel)) } }
     )

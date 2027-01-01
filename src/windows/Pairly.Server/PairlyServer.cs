@@ -362,6 +362,7 @@ public sealed class PairlyServer
             if ((context.Request.Path.StartsWithSegments("/ws/v1/session")
                     && (context.Request.IsHttps || isLoopback))
                 || (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/continuity/files"))
+                || (context.Request.IsHttps && context.Request.Path.StartsWithSegments("/continuity/documents"))
                 || isLoopback)
             {
                 await next();

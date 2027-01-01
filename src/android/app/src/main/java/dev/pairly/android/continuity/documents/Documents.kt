@@ -97,6 +97,7 @@ object Documents {
     fun supported(context: Context) = options(context).getBoolean("pc/${Link.hostId}", false)
 
     fun onAccess(context: Context, payload: JsonObject) {
+        recentFlow.value = null
         val on = payload["documents"]?.jsonPrimitive?.contentOrNull == "true"
         options(context).edit().putBoolean("pc/${Link.hostId}", on).apply()
         if (on) onReady(context)
@@ -107,6 +108,12 @@ object Documents {
         val shelf = shelf(context)
         shelf.tidy()
         shelf.documents.value.filter { it.hostId == Link.hostId }.forEach { check(context, it.id) }
+    }
+
+    /** Forget PC: its documents go too, except changes that never reached it. */
+    fun forgetPc(context: Context) = scope.launch {
+        val shelf = shelf(context)
+        shelf.documents.value.forEach { if (!shelf.forgetIfSent(it)) return@forEach; DocumentNotice.cancel(context, it) }
     }
 
     /** An app closed the file after writing. Many write several times in a row; the last one counts. */
@@ -233,7 +240,6 @@ object Documents {
     }.getOrNull()
 
     fun askRecent() {
-        recentFlow.value = null
         scope.launch { ask<RecentsPayload>("document.recent", DocumentRequest(Wire.newId()))?.let { recentFlow.value = it.documents } }
     }
 

@@ -53,8 +53,10 @@ class DocumentFiles : ContentProvider() {
     companion object {
         private val closing by lazy { Handler(HandlerThread("documents").apply { start() }.looper) }
 
-        fun uri(context: Context, document: LocalDocument): Uri =
-            Uri.Builder().scheme("content").authority("${context.packageName}.documents").appendPath(document.id).appendPath(document.name).build()
+        // With the version in it, an app that still shows an older state is given the newer one and not just brought to the front.
+        private fun uri(context: Context, document: LocalDocument): Uri =
+            Uri.Builder().scheme("content").authority("${context.packageName}.documents").appendPath(document.id).appendPath(document.name)
+                .appendQueryParameter("v", document.base.take(8) + if (document.editable) "w" else "").build()
 
         fun view(context: Context, document: LocalDocument): Intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri(context, document), Documents.mime(document.name))

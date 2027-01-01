@@ -56,6 +56,10 @@ Set **Black screen and lock while a phone uses this PC** to **Always**, or conne
 
 With two monitors, **Screen 1** switches to the second one and **All screens** shows both; a tap must land where it was made on each. **Keys** opens the Start menu, switches windows and starts Task Manager. **Continue here** opens the page or app in front on the phone, and says so when nothing fits.
 
+### Documents
+
+Open a PDF on the PC, **Continue here**, write on it in each PDF app you use and save. The PC's file must change, and **Older versions** must bring the previous state back. If the app keeps its own copy, use Share, Pairly, **Update on the PC**. Repeat with the file open in Word (the change waits, **Close and reopen** brings it in), without a connection (it arrives after reconnecting) and with changes on both sides (nothing is lost). Then send it on to a second device. With **Edit documents I send** off, the app must not be able to save.
+
 ## Running both apps on one PC
 
 1. Quit the installed Pairly (tray icon → Exit); the development build needs the same ports.

@@ -314,12 +314,13 @@ public partial class MainWindow
                     Task Send(HandoffChoice? choice, string mode = HandoffModes.Auto) => incoming
                         ? coordinator.PullAsync(from, activity.Id, mode: mode, choice: choice)
                         : coordinator.SendAsync(to, activity.Id, mode, choice);
-                    var choices = coordinator.Options(activity, from, to);
+                    var choices = coordinator.Options(activity, from, to)
+                        .Select(choice => choice.Kind == ChoiceKinds.Document ? choice with { Label = Tr("Open the file", "Datei öffnen") } : choice).ToArray();
                     var saved = coordinator.Remembered(activity, from, to);
                     var picker = new ComboBox { MinWidth = 130, Margin = new Thickness(0, 0, 8, 0), DisplayMemberPath = "Label", ItemsSource = choices, SelectedItem = saved ?? choices.FirstOrDefault() };
                     System.Windows.Automation.AutomationProperties.SetName(picker, Tr("Open with", "Öffnen mit"));
                     var right = new List<UIElement>();
-                    if (choices.Count > 1) right.Add(picker);
+                    if (choices.Length > 1) right.Add(picker);
                     if (incoming || HandoffCoordinator.CanStream(activity) && host.Allows(phone.DeviceId, Access.Stream))
                         right.Add(MakeButton(incoming ? Tr("Show phone screen", "Handybildschirm zeigen") : Tr("Show on phone", "Auf dem Handy zeigen"), () => Send(null, HandoffModes.Stream), "SubtleButton"));
                     right.Add(MakeButton(incoming ? Tr("Continue here", "Hier fortsetzen") : Tr("Continue on phone", "Auf dem Handy fortsetzen"), () =>

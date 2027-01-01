@@ -142,7 +142,7 @@ fun ChoiceSheetHost() {
                     OptionIcon(option, current.targetIsPhone)
                     Spacer(Modifier.width(Tokens.Space3))
                     Column(Modifier.weight(1f)) {
-                        Text(option.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(if (option.kind == ChoiceKinds.DOCUMENT) stringResource(R.string.choose_open_file) else option.label, style = MaterialTheme.typography.bodyLarge)
                         Text(describe(option, current.targetIsPhone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
