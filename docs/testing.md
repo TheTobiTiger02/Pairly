@@ -54,6 +54,8 @@ Pair at least three phones, select each phone in Windows, and verify that photos
 
 Set **Black screen and lock while a phone uses this PC** to **Always**, or connect over Tailscale. Don't try this on a PC that must not lock. Open the desktop on the phone, then check: the PC is black and the phone is not; taps, drags and typing from the phone don't end the session; a key on the PC locks it within two seconds, also with an administrator's window or question in front; the connection can drop for 30 seconds and the picture continues; after closing the picture, a minute without connection, and after ending Pairly in Task Manager, the PC shows the normal lock screen.
 
+With two monitors, **Screen 1** switches to the second one and **All screens** shows both; a tap must land where it was made on each. **Keys** opens the Start menu, switches windows and starts Task Manager. **Continue here** opens the page or app in front on the phone, and says so when nothing fits.
+
 ## Running both apps on one PC
 
 1. Quit the installed Pairly (tray icon → Exit); the development build needs the same ports.

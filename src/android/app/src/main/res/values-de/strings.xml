@@ -757,6 +757,9 @@
     <string name="viewer_rotate">Drehen</string>
     <string name="viewer_keys">Tasten</string>
     <string name="viewer_screen">Bildschirm %1$d</string>
+    <string name="front_extension">Pairly kann nicht erkennen, welche Seite das ist. Installiere die Browser-Erweiterung auf dem PC.</string>
+    <string name="front_none">Für diese App gibt es auf deinem Handy keine passende.</string>
+    <string name="front_app_only">Die App wird geöffnet. Was darin offen war, kann Pairly nicht erkennen.</string>
     <string name="viewer_all_screens">Alle Bildschirme</string>
     <string name="keys_start">Startmenü</string>
     <string name="keys_switch">Voriges Fenster</string>

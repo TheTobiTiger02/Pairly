@@ -757,6 +757,9 @@
     <string name="viewer_rotate">Rotate</string>
     <string name="viewer_keys">Keys</string>
     <string name="viewer_screen">Screen %1$d</string>
+    <string name="front_extension">Pairly can’t tell which page this is. Install its browser extension on the PC.</string>
+    <string name="front_none">This app has no counterpart on your phone.</string>
+    <string name="front_app_only">Opening the app. Pairly can’t tell what was open in it.</string>
     <string name="viewer_all_screens">All screens</string>
     <string name="keys_start">Start menu</string>
     <string name="keys_switch">Previous window</string>
