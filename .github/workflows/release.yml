@@ -211,7 +211,6 @@ jobs:
           $out = New-Item -ItemType Directory -Force -Path artifacts/upload
           Copy-Item artifacts/release/android/Pairly.apk $out
           if (Test-Path artifacts/release/windows/Pairly.msix) { Copy-Item artifacts/release/windows/Pairly.msix $out }
-          Copy-Item artifacts/release/windows/Pairly-Remote-Setup.exe $out
           # Velopack update feed: this version's packages plus the index installed copies read.
           Get-ChildItem artifacts/release/velopack -File | Where-Object {
             $_.Name -in 'Pairly-Setup.exe', 'releases.win.json', 'assets.win.json', 'RELEASES' -or
@@ -263,7 +262,6 @@ jobs:
             else
               echo "- **Windows:** [Pairly-Setup.exe](https://github.com/$REPO/releases/download/v$VERSION/Pairly-Setup.exe) (updates itself)"
             fi
-            echo "- **Unlocking the PC from the phone** (optional): [Pairly-Remote-Setup.exe](https://github.com/$REPO/releases/download/v$VERSION/Pairly-Remote-Setup.exe)"
             echo "- **Android:** [Pairly.apk](https://github.com/$REPO/releases/download/v$VERSION/Pairly.apk) (updates itself)"
             if [ -n "$PREVIOUS" ]; then
               echo

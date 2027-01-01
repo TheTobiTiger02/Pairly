@@ -27,7 +27,6 @@ param(
 # Builds every release artifact from one version number:
 #   artifacts/release/android/Pairly.apk
 #   artifacts/release/windows/Pairly.msix
-#   artifacts/release/windows/Pairly-Remote-Setup.exe
 #   artifacts/release/velopack/Pairly-Setup.exe (+ releases.win.json, *.nupkg)
 # The Windows app is published once and that output feeds both the MSIX and the installer.
 
@@ -192,23 +191,6 @@ try {
         throw 'The published Windows app is missing adb\pairly-server.jar.'
     }
 
-    # Pairly Remote, the service that unlocks the PC. On its own, because neither the Store package nor Velopack can install a service.
-    $remoteStaging = [System.IO.Path]::Combine($stagingRoot, 'remote')
-    & dotnet publish ([System.IO.Path]::Combine($repositoryRoot, 'src', 'windows', 'Pairly.Remote', 'Pairly.Remote.csproj')) `
-        --configuration Release `
-        --runtime win-x64 `
-        --self-contained true `
-        --output $remoteStaging `
-        -p:Version=$Version `
-        -p:PublishSingleFile=true `
-        -p:EnableCompressionInSingleFile=true `
-        -p:DebugType=None `
-        -p:DebugSymbols=false
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet publish of Pairly Remote failed with exit code $LASTEXITCODE."
-    }
-    Copy-Item -LiteralPath ([System.IO.Path]::Combine($remoteStaging, 'PairlyRemote.exe')) -Destination ([System.IO.Path]::Combine($windowsOutput, 'Pairly-Remote-Setup.exe')) -Force
-
     # -----------------------------------------------------------------------------------------
     # 3. MSIX (Microsoft Store or sideload).
     # -----------------------------------------------------------------------------------------
@@ -277,6 +259,8 @@ try {
             $vpkVersion = [regex]::Match($props, '<VelopackVersion>([^<]+)</VelopackVersion>').Groups[1].Value
             throw "vpk is required. Install it with: dotnet tool install -g vpk --version $vpkVersion"
         }
+
+        & ([System.IO.Path]::Combine($PSScriptRoot, 'Add-PairlyRemote.ps1')) -AppDirectory $appStaging
 
         # The pack ID must differ from 'Pairly': Velopack installs to %LOCALAPPDATA%\<packId>, and
         # %LOCALAPPDATA%\Pairly already holds the app's settings and pairing data.

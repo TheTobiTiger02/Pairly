@@ -8,8 +8,7 @@ The workflow then:
 2. checks that the Microsoft Store has no submission still in certification (and stops before anything is tagged if it does);
 3. builds, from that one version:
    - `Pairly.apk`: Android, signed with the release key;
-   - `Pairly-Remote-Setup.exe`: the optional service that unlocks the PC from the phone;
-   - `Pairly-Setup.exe` and its Velopack update feed: Windows installer that updates itself;
+   - `Pairly-Setup.exe` and its Velopack update feed: Windows installer that updates itself. It carries Pairly Remote, the optional service that unlocks the PC from the phone. Raise `FileVersion` in `Pairly.Remote.csproj` when the service changes; Pairly then offers the update;
    - `Pairly.msix`: Microsoft Store package;
 4. publishes the GitHub release `vX.Y.Z` with all of those files and automatic release notes (one line per commit since the last release, plus download links);
 5. uploads `Pairly.msix` to Partner Center, fills in the Store's **What's new** text from the same notes, and submits it for certification.

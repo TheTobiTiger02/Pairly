@@ -62,7 +62,7 @@ internal static class Api
         app.MapGet("/v1/state", (HttpContext http, IWindows windows) =>
         {
             var phone = (Phone)http.Items["phone"]!;
-            return Results.Json(new { state = Word(windows.State), key = phone.WrappedKey, version = typeof(Api).Assembly.GetName().Version?.ToString(3) });
+            return Results.Json(new { state = Word(windows.State), key = phone.WrappedKey, version = Installer.Version });
         });
 
         app.MapPost("/v1/enroll", (HttpContext http, EnrollRequest body, Enrollment enrollment, Guard guard) =>

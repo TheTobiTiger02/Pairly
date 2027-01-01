@@ -24,7 +24,7 @@ internal sealed class SetupWindow : Window
 
     private SetupWindow()
     {
-        Title = "Pairly Remote";
+        Title = "Pairly";
         Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Pairly.ico"));
         Width = 460;
         SizeToContent = SizeToContent.Height;
@@ -210,7 +210,7 @@ internal sealed class SetupWindow : Window
         catch (Exception ex)
         {
             Page(Tr("That didn't work", "Das hat nicht geklappt"), ex is TimeoutException or IOException
-                ? Tr("The Pairly Remote service didn't answer. Restart the PC, or install Pairly Remote again.", "Der Dienst Pairly Remote hat nicht geantwortet. Starte den PC neu oder installiere Pairly Remote noch einmal.") : ex.Message);
+                ? Tr("The Pairly Remote service didn't answer. Restart the PC, or remove it in Pairly and set it up again.", "Der Dienst Pairly Remote hat nicht geantwortet. Starte den PC neu, oder entferne ihn in Pairly und richte ihn neu ein.") : ex.Message);
             Buttons(Button(Tr("Try again", "Noch einmal"), ShowPhonesAsync, accent: true), Close(Tr("Close", "Schließen")));
         }
     }

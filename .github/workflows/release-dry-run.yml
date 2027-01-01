@@ -48,7 +48,7 @@ jobs:
       - name: Check outputs
         shell: pwsh
         run: |
-          foreach ($file in 'artifacts/release/android/Pairly.apk', 'artifacts/release/windows/Pairly.msix', 'artifacts/release/windows/Pairly-Remote-Setup.exe', 'artifacts/release/velopack/Pairly-Setup.exe') {
+          foreach ($file in 'artifacts/release/android/Pairly.apk', 'artifacts/release/windows/Pairly.msix', 'artifacts/release/velopack/Pairly-Setup.exe') {
             if (-not (Test-Path $file)) { throw "$file was not produced." }
             "{0,-45} {1,10:N0} bytes" -f $file, (Get-Item $file).Length
           }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace Pairly.Remote;
@@ -14,6 +15,18 @@ internal static class Installer
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Pairly Remote");
     public static string Program => Path.Combine(Folder, "PairlyRemote.exe");
 
+    public static string Version => FileVersionInfo.GetVersionInfo(Environment.ProcessPath!) is var info ? $"{info.FileMajorPart}.{info.FileMinorPart}.{info.FileBuildPart}" : "";
+
+    /// <summary>It comes in Pairly's folder and shares .NET with it. These are the files it needs for itself.</summary>
+    internal static string[] Needed(string folder)
+    {
+        using var list = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "PairlyRemote.deps.json")));
+        return list.RootElement.GetProperty("targets").EnumerateObject().SelectMany(target => target.Value.EnumerateObject())
+            .SelectMany(library => new[] { "runtime", "native" }.Where(kind => library.Value.TryGetProperty(kind, out _)).SelectMany(kind => library.Value.GetProperty(kind).EnumerateObject()))
+            .Select(file => Path.GetFileName(file.Name)).Concat(["PairlyRemote.exe", "PairlyRemote.dll", "PairlyRemote.deps.json", "PairlyRemote.runtimeconfig.json"])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     private static bool IsInstalled
     {
         get { using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + Service); return key is not null; }
@@ -25,10 +38,16 @@ internal static class Installer
         {
             if (IsInstalled) Run("net.exe", 2, "stop", Service);
             Directory.CreateDirectory(Folder);
-            var own = Environment.ProcessPath!;
-            if (!string.Equals(own, Program, StringComparison.OrdinalIgnoreCase)) Copy(own, Program);
-            foreach (var name in typeof(Installer).Assembly.GetManifestResourceNames().Where(item => item.StartsWith("window/", StringComparison.Ordinal)))
-                Put(name, Path.Combine(Folder, name["window/".Length..]));
+            var from = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            if (!string.Equals(from, Folder, StringComparison.OrdinalIgnoreCase))
+            {
+                var files = Needed(from);
+                CloseWindows();
+                foreach (var old in Directory.GetFiles(Folder))
+                    if (!files.Contains(Path.GetFileName(old), StringComparer.OrdinalIgnoreCase) && !Path.GetFileName(old).StartsWith("PairlyUnlock-", StringComparison.Ordinal)) Remove(old);
+                foreach (var file in files) Copy(Path.Combine(from, file), Path.Combine(Folder, file));
+            }
+
             Store.Prepare();
 
             // The path in quotes, or Windows would try "C:\Program.exe" first.
@@ -46,7 +65,7 @@ internal static class Installer
             using var listed = Registry.LocalMachine.CreateSubKey(Listed);
             listed.SetValue("DisplayName", "Pairly Remote");
             listed.SetValue("Publisher", "Pairly");
-            listed.SetValue("DisplayVersion", typeof(Installer).Assembly.GetName().Version?.ToString(3) ?? "");
+            listed.SetValue("DisplayVersion", Version);
             listed.SetValue("DisplayIcon", Program);
             listed.SetValue("InstallLocation", Folder);
             listed.SetValue("UninstallString", $"\"{Program}\" uninstall");
@@ -75,6 +94,7 @@ internal static class Installer
         Registry.LocalMachine.DeleteSubKeyTree(Listed, throwOnMissingSubKey: false);
         Registry.LocalMachine.DeleteSubKeyTree(@"SYSTEM\CurrentControlSet\Services\EventLog\Application\Pairly Remote", throwOnMissingSubKey: false);
         if (!keepPhones && Directory.Exists(Store.Folder)) Directory.Delete(Store.Folder, recursive: true);
+        CloseWindows();
         foreach (var file in Directory.Exists(Folder) ? Directory.GetFiles(Folder) : [])
             if (!string.Equals(file, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)) Remove(file);
         if (!Directory.Exists(Folder)) return;
@@ -127,6 +147,24 @@ internal static class Installer
     private static void Remove(string file)
     {
         try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* in use until the next start; no longer registered */ }
+    }
+
+    /// <summary>A setup window that is still open keeps the old files in use.</summary>
+    private static void CloseWindows()
+    {
+        foreach (var process in Process.GetProcessesByName("PairlyRemote"))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.Id == Environment.ProcessId || !string.Equals(process.MainModule?.FileName, Program, StringComparison.OrdinalIgnoreCase)) continue;
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* already gone */ }
+            }
+        }
     }
 
     private static void RemoveRule() => Run("netsh.exe", 1, "advfirewall", "firewall", "delete", "rule", $"name={Rule}");

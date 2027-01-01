@@ -36,9 +36,9 @@ The optional **Pairly.Coordination** service discovers a directly reachable IPv4
 
 ### Unlocking the PC
 
-**Pairly Remote** is a separate, optional install (`Pairly-Remote-Setup.exe`, needs administrator rights once). Open it from **Continue → Settings → Unlock this PC from the phone** in Pairly on the PC. Enter your Windows password once, then scan the code in Android **Remote → Unlock with your fingerprint**. Repeat it after changing the Windows password or the phone's fingerprints.
+**Pairly Remote** comes with Pairly (not with the Store version) and is off until you choose **Continue → Settings → Unlock this PC from the phone → Set up** on the PC. Windows asks for administrator rights. Enter your Windows password once, then scan the code in Android **Remote → Unlock with your fingerprint**. Repeat it after changing the Windows password or the phone's fingerprints.
 
-What it installs, all removed again through Windows' **Installed apps**:
+What it installs, all removed again with **Remove** in the same place, through Windows' **Installed apps** or together with Pairly:
 
 - a Windows service that answers the phone on TCP port 7820 before anyone has signed in, from private and Tailscale addresses only;
 - a sign-in add-on (credential provider), which hands the password to Windows' own sign-in screen. PIN, password and Windows Hello stay as they are. The PC's own display is used, so nothing is left in a Remote Desktop session.

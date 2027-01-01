@@ -414,11 +414,18 @@ public partial class MainWindow
             });
         }
 
-        var unlock = RemoteHelper.Installed is not null;
-        ContinueRow(ContinueCard(Tr("Unlock this PC from the phone", "Diesen PC vom Handy entsperren")), Tr("With your fingerprint, also right after turning it on", "Mit deinem Fingerabdruck, auch gleich nach dem Einschalten"),
-            unlock ? Tr("Pairly Remote is installed. Windows asks for your permission before it opens.", "Pairly Remote ist installiert. Windows fragt vor dem Öffnen um Erlaubnis.")
-                : Tr("Needs Pairly Remote, a separate download that runs before you sign in.", "Braucht Pairly Remote, einen eigenen Download, der schon vor der Anmeldung läuft."),
-            MakeButton(unlock ? Tr("Phones", "Handys") : Tr("Download", "Herunterladen"), () => { RemoteHelper.Open(); return Task.CompletedTask; }));
+        var (installed, offered) = (RemoteHelper.Installed is not null, RemoteHelper.Bundled is not null);
+        Button Helper(string text, Func<Task> act, string style = "SecondaryButton") => MakeButton(text, async () => { await act(); RenderContinue(); }, style);
+        var unlock = ContinueCard(Tr("Unlock this PC from the phone", "Diesen PC vom Handy entsperren"));
+        ContinueRow(unlock, Tr("With your fingerprint, also right after turning it on", "Mit deinem Fingerabdruck, auch gleich nach dem Einschalten"),
+            RemoteHelper.IsOutdated ? Tr("This version of Pairly brings an update for it.", "Diese Pairly-Version bringt ein Update dafür mit.")
+                : installed ? Tr("On. Windows asks for your permission before it shows the phones.", "An. Windows fragt um Erlaubnis, bevor es die Handys zeigt.")
+                : offered ? Tr("Off. Installs a Windows service that runs before you sign in. Windows asks for your permission.", "Aus. Installiert einen Windows-Dienst, der schon vor der Anmeldung läuft. Windows fragt um Erlaubnis.")
+                : Tr("Not in the Store version of Pairly. The one from GitHub has it.", "Nicht in der Store-Version von Pairly. Die von GitHub hat es."),
+            installed || offered ? Helper(RemoteHelper.IsOutdated ? Tr("Update", "Aktualisieren") : installed ? Tr("Phones", "Handys") : Tr("Set up", "Einrichten"), RemoteHelper.OpenAsync)
+                : MakeButton(Tr("Open page", "Seite öffnen"), () => { RemoteHelper.OpenPage(); return Task.CompletedTask; }));
+        if (installed) ContinueRow(unlock, Tr("Turn this off", "Das ausschalten"), Tr("Removes the service and the saved password.", "Entfernt den Dienst und das gespeicherte Passwort."),
+            Helper(Tr("Remove", "Entfernen"), RemoteHelper.RemoveAsync, "SubtleButton"));
 
         var folders = ContinueCard(Tr("Shared folders", "Freigegebene Ordner"));
         foreach (var path in options.Folders)
