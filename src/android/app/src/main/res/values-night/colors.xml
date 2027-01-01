@@ -2,4 +2,8 @@
 <resources>
     <color name="splash_background">#1A1B1F</color>
     <color name="system_bar_background">#1A1B1F</color>
+    <!-- Around the pages of a PDF, and what floats over them. -->
+    <color name="pdf_ground">#FF17191D</color>
+    <color name="pdf_part">#FF32353B</color>
+    <color name="pdf_on_part">#FFE2E2E9</color>
 </resources>

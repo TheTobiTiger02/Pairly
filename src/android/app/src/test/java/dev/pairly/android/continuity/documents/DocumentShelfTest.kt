@@ -138,4 +138,75 @@ class DocumentShelfTest {
         assertEquals(emptyList<String>(), found("Mietvertraege.pdf"))
         assertEquals(emptyList<String>(), found("Mietvertrag 2027.docx"))
     }
+
+    private suspend fun lent(shelf: DocumentShelf) { shelf.bring(offer); shelf.lend(id) }
+
+    @Test fun aSharedCopyIsCertainOnlyWhileNothingElseChangedIt() = runBlocking {
+        val shelf = shelf()
+        shelf.bring(offer)
+        // No app was given it, so the shared file may be anything of that name.
+        assertNull(shelf.certain("Notes.txt", "pc"))
+        shelf.lend(id)
+        assertEquals(id, shelf.certain("Notes.txt", "pc")?.id)
+        assertEquals(id, shelf.certain("Notes_270101_143205.txt", "pc")?.id)
+        for (other in listOf("Notes (1).txt", "Notes final.txt", "Notes_2.txt", "Notes.pdf")) assertNull(other, shelf.certain(other, "pc"))
+        assertNull(shelf.certain("Notes.txt", "another pc"))
+        // Sharing again from the same app stays certain.
+        shelf.take(id, "two".byteInputStream())
+        assertEquals(id, shelf.certain("Notes.txt", "pc")?.id)
+        // The app's copy lacks what came from the PC.
+        pc.content = "from the PC"
+        shelf.bring(offer)
+        assertNull(shelf.certain("Notes.txt", "pc"))
+    }
+
+    @Test fun twoOfTheSameNameAreNotCertain() = runBlocking {
+        val shelf = shelf()
+        lent(shelf)
+        shelf.bring(offer.copy(id = id.reversed()))
+        shelf.lend(id.reversed())
+        assertNull(shelf.certain("Notes.txt", "pc"))
+    }
+
+    @Test fun anOldOrUndecidedDocumentIsNotCertain() = runBlocking {
+        var time = 1_000L
+        val shelf = DocumentShelf(folder.root, pc) { time }
+        lent(shelf)
+        time += 25 * 60 * 60 * 1000
+        assertNull(shelf.certain("Notes.txt", "pc"))
+        lent(shelf)
+        pc.content = "pc"
+        assertEquals(State.Conflict, shelf.take(id, "app".byteInputStream())?.state)
+        assertNull(shelf.certain("Notes.txt", "pc"))
+    }
+
+    @Test fun undoBringsBackWhatWasThere() = runBlocking {
+        val shelf = shelf()
+        lent(shelf)
+        assertFalse(shelf.canUndo(id))
+        shelf.take(id, "wrong".byteInputStream())
+        assertEquals("wrong", pc.content)
+        assertTrue(shelf().canUndo(id))
+        assertEquals(State.Synced, shelf.undo(id)?.state)
+        assertEquals("one", pc.content)
+        assertNull(shelf.undo(id))
+        assertNull(shelf.certain("Notes.txt", "pc"))
+    }
+
+    @Test fun undoWorksOfflineAndNeverOverwritesLaterChanges() = runBlocking {
+        val shelf = shelf()
+        lent(shelf)
+        pc.online = false
+        assertEquals(State.Unsent, shelf.take(id, "wrong".byteInputStream())?.state)
+        shelf.undo(id)
+        pc.online = true
+        shelf.sync(id)
+        assertEquals("one", pc.content)
+
+        shelf.take(id, "two".byteInputStream())
+        shelf.file(shelf.find(id)!!).writeText("three")
+        assertFalse(shelf.canUndo(id))
+        assertNull(shelf.undo(id))
+        assertEquals("three", shelf.file(shelf.find(id)!!).readText())
+    }
 }

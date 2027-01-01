@@ -32,6 +32,8 @@ object DocumentNotice {
             .apply {
                 if (document.state != LocalDocument.State.Conflict && document.state != LocalDocument.State.Gone) addAction(Notification.Action.Builder(null,
                     context.tr(R.string.documents_send_back), PendingIntent.getBroadcast(context, document.id.hashCode(), back, flags)).build())
+                if (Documents.shelf(context).canUndo(document.id)) addAction(Notification.Action.Builder(null, context.tr(R.string.pdf_undo),
+                    PendingIntent.getBroadcast(context, document.id.hashCode(), Intent(back).setAction(DocumentActionReceiver.UNDO), flags)).build())
             }
             .build())
     }
@@ -41,6 +43,9 @@ object DocumentNotice {
 
 class DocumentActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Documents.shelf(context).find(intent.getStringExtra("id").orEmpty())?.let { Documents.sendOn(context, it) }
+        val document = Documents.shelf(context).find(intent.getStringExtra("id").orEmpty()) ?: return
+        if (intent.action == UNDO) Documents.undo(context, document.id) else Documents.sendOn(context, document)
     }
+
+    companion object { const val UNDO = "undo" }
 }

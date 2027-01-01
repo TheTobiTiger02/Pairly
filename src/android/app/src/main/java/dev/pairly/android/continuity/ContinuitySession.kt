@@ -177,7 +177,7 @@ object ContinuitySession {
             MessageTypes.FILE_OFFER -> if (grants and Access.FOLDERS != 0) dev.pairly.android.continuity.transfer.FileTransfers.onOffer(ctx, msg.read())
             MessageTypes.HOTSPOT_OPEN -> if (grants and Access.HOTSPOT != 0 && enabled(ctx, "hotspot")) dev.pairly.android.continuity.telephony.Hotspot.open(ctx)
             else -> if (enabled(ctx, "handoff") && grants and Access.HANDOFF != 0) when (msg.type) {
-                "document.recents", "document.ticket", "document.version.list", "document.settled" ->
+                "document.recents", "document.ticket", "document.version.list", "document.settled", "document.changed" ->
                     dev.pairly.android.continuity.documents.Documents.receive(ctx, msg)
                 MessageTypes.PEERS -> {
                     Link.setPeers(msg.read<PeersPayload>().peers)

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Used only by the PDF page, which PdfPage.supported opens on Android 12 and newer. -->
+    <uses-sdk tools:overrideLibrary="androidx.pdf,androidx.pdf.core,androidx.pdf.document.service,androidx.pdf.ink,androidx.pdf.viewer.fragment" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -228,6 +232,15 @@
             android:name=".continuity.documents.DocumentsActivity"
             android:exported="false"
             android:label="@string/documents_title" />
+
+        <activity
+            android:name=".continuity.documents.PdfEditorActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="false"
+            android:label="@string/documents_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.pdf"
+            android:theme="@style/AppTheme.Pdf" />
 
         <activity
             android:name=".continuity.transfer.PcFilesActivity"

@@ -19,4 +19,21 @@
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+
+    <!-- androidx.pdf builds its parts from Material's theme. -->
+    <style name="AppTheme.Pdf" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/link_accent</item>
+        <item name="colorPrimaryContainer">@color/pdf_part</item>
+        <item name="colorOnPrimaryContainer">@color/pdf_on_part</item>
+        <item name="colorSecondaryContainer">@color/pdf_part</item>
+        <item name="colorOnSecondaryContainer">@color/pdf_on_part</item>
+        <item name="colorSurface">@color/pdf_ground</item>
+        <item name="colorOnSurface">@color/pdf_on_part</item>
+        <item name="colorOnSurfaceVariant">@color/pdf_on_part</item>
+        <item name="colorSurfaceContainer">@color/pdf_part</item>
+        <item name="colorSurfaceContainerLow">@color/pdf_part</item>
+        <item name="colorSurfaceContainerHigh">@color/pdf_part</item>
+        <item name="colorSurfaceContainerHighest">@color/pdf_part</item>
+        <item name="android:colorBackground">@color/pdf_ground</item>
+    </style>
 </resources>
