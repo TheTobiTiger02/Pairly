@@ -84,11 +84,10 @@ public partial class MainWindow
                 ShowDocumentWindow(record, raise: true, done: true);
                 break;
             case DocumentEvent.CloseFirst:
-                TellAbout(record, PdfProgram.Name() is { } program
-                    ? Tr($"Close this file in {program}. The new version then opens by itself.", $"Schließe diese Datei in {program}. Die neue Version öffnet sich dann von selbst.")
-                    : Tr("Close this file in the program in front. The new version then opens by itself.", "Schließe diese Datei im Programm vorn. Die neue Version öffnet sich dann von selbst."));
+                AskToClose(record);
                 break;
             case DocumentEvent.GaveUp:
+                _closeTabHint?.Close();
                 TellAbout(record, Tr("Still open in another program. The change goes in as soon as you close the file there.", "Noch in einem anderen Programm geöffnet. Die Änderung kommt hinein, sobald du die Datei dort schließt."));
                 break;
             case DocumentEvent.SavedBeside:
@@ -99,6 +98,26 @@ public partial class MainWindow
                 ShowPcNotification(record.Name, Tr("Changed here and on the other device. Nothing was overwritten; choose there which version to keep.", "Hier und auf dem anderen Gerät geändert. Nichts wurde überschrieben; wähle dort, welche Version bleibt."), ["continue"]);
                 break;
         }
+    }
+
+    private CloseTabHint? _closeTabHint;
+
+    /// <summary>Over the program that holds the file, as it is in front now and covers the live window.</summary>
+    private async void AskToClose(DocumentRecord record)
+    {
+        var text = PdfProgram.Name() is { } program
+            ? Tr($"Close this file in {program}. The new version then opens by itself.", $"Schließe diese Datei in {program}. Die neue Version öffnet sich dann von selbst.")
+            : Tr("Close this file in the program in front. The new version then opens by itself.", "Schließe diese Datei im Programm vorn. Die neue Version öffnet sich dann von selbst.");
+        if (await Task.Run(() => FileUsers.WindowOf(record.Path)) is not { } holder || _continuity?.Host.Documents.Store is not { } store) { TellAbout(record, text); return; }
+        if (_documentWindows.TryGetValue(record.Id, out var window)) window.Say(text, untilClosed: true);
+        _closeTabHint?.Close();
+        var from = record.Pending?.From;
+        var hint = _closeTabHint = new CloseTabHint(holder.Handle,
+            Tr($"Close “{record.Name}” here", $"Schließe „{record.Name}“ hier"),
+            from is null ? Tr("The new version then opens by itself.", "Die neue Version öffnet sich dann von selbst.")
+                : Tr($"The version with your changes from {from} then opens by itself.", $"Die Version mit deinen Änderungen von {from} öffnet sich dann von selbst."),
+            Tr("Later", "Später"), () => store.Find(record.Id)?.Pending is not null);
+        hint.Closed += () => { if (_closeTabHint == hint) _closeTabHint = null; };
     }
 
     /// <summary>The program in front covers the live window, so a notification says it too.</summary>

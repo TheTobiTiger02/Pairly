@@ -35,18 +35,34 @@ public static class FileUsers
         return false;
     }
 
-    /// <summary>Brings the program that has the file open to the front. False when none with a window has.</summary>
-    public static bool BringForward(string path)
+    /// <summary>The window of the program that has the file open; the one that shows it, if that can be told.</summary>
+    public static MediaEngine.WindowInfo? WindowOf(string path)
     {
         var users = Of(path);
         var stem = Path.GetFileNameWithoutExtension(path);
         // Acrobat opens files in a helper process without a window of its own.
         var names = users.Select(NameOf).Where(name => name is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var window = MediaEngine.DesktopWindows.OpenWindows().Where(item => users.Contains(item.ProcessId) || names.Contains(item.ProcessName))
+        return MediaEngine.DesktopWindows.OpenWindows().Where(item => users.Contains(item.ProcessId) || names.Contains(item.ProcessName))
             .OrderByDescending(item => item.Title.Contains(stem, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
-        if (window is null) return false;
+    }
+
+    /// <summary>Brings the program that has the file open to the front. False when none with a window has.</summary>
+    public static bool BringForward(string path)
+    {
+        if (WindowOf(path) is not { } window) return false;
         if (IsIconic(window.Handle)) ShowWindow(window.Handle, 9 /* SW_RESTORE */);
         SetForegroundWindow(window.Handle);
+        // Another tab is in front: opening a file that is open already makes Acrobat show its tab.
+        if (window.ProcessName.StartsWith("Acro", StringComparison.OrdinalIgnoreCase) && !window.Title.Contains(Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var process = Process.GetProcessById(window.ProcessId);
+                if (process.MainModule?.FileName is { } program) Process.Start(new ProcessStartInfo(program) { ArgumentList = { path } })?.Dispose();
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { /* Then the person picks the tab. */ }
+        }
+
         return true;
     }
 
