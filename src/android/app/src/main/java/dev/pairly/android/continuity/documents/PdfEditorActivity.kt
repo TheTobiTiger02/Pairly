@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.view.View
 import android.widget.LinearLayout
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -30,6 +31,7 @@ import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -178,6 +180,15 @@ class PdfEditorActivity : FragmentActivity(), PdfPageFragment.Host {
                 reloadIfOutdated()
             }
         }
+        // Asked once by itself, but never into a stroke. After that the button in the bar stays.
+        lifecycleScope.launch {
+            snapshotFlow { state.document?.id.takeIf { state.undecided } }.collectLatest { id ->
+                state.choosing = false
+                if (id == null) return@collectLatest
+                while (!ready || state.unsaved || !frame.rests) delay(200)
+                state.choosing = true
+            }
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { Link.status.map { it.isReady }.distinctUntilChanged().collect { if (it) refresh() } }
         }
@@ -229,7 +240,7 @@ class PdfEditorActivity : FragmentActivity(), PdfPageFragment.Host {
     }
 
     private fun done() {
-        val undecided = state.document?.state.let { it == LocalDocument.State.Conflict || it == LocalDocument.State.Gone }
+        val undecided = state.undecided
         saved { document ->
             if (undecided) state.choosing = true
             else { Documents.sendOn(this, document); finish() }

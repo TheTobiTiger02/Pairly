@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -150,11 +151,18 @@ class PdfInkFrame(context: Context, private val scroller: () -> View?) : FrameLa
     private var scrolling = false
     private var pen = NO_DEVICE
     private var penAt = 0L
+    private var down = false
+    private var touchedAt = 0L
+
+    /** Nobody is writing or scrolling. A touch that never ended counts for a while only. */
+    val rests: Boolean get() = SystemClock.uptimeMillis() - touchedAt >= if (down) 5_000 else 1_000
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val isPen = event.isFromSource(InputDevice.SOURCE_STYLUS) || event.getToolType(0).let { it == MotionEvent.TOOL_TYPE_STYLUS || it == MotionEvent.TOOL_TYPE_ERASER }
         val first = event.actionMasked == MotionEvent.ACTION_DOWN
         val last = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+        down = !last
+        touchedAt = event.eventTime
         // Android may take a pen away without a word.
         if (!isPen && first && event.eventTime - penAt > 1_500) pen = NO_DEVICE
         if (isPen) penAt = event.eventTime

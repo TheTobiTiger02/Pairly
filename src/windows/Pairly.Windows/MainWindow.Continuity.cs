@@ -466,7 +466,7 @@ public partial class MainWindow
                 MakeButton(Tr("Show", "Anzeigen"), () => { options.NoButtonIn = options.NoButtonIn.Where(item => item != program).ToArray(); host.Save(); _documentButton?.Refresh(); RenderContinue(); return Task.CompletedTask; }, "SubtleButton"));
         if (_updater.IsEnabled)
             Toggle(documents, Tr("Entry in the right-click menu of PDFs", "Eintrag im Rechtsklickmenü von PDFs"),
-                Tr("On Windows 11 under Show more options.", "Unter Windows 11 bei „Weitere Optionen anzeigen“."), options.DocumentMenu, on => { options.DocumentMenu = on; ApplyDocumentMenu(); });
+                Tr("On Windows 11 under Show more options, or with Shift and a right-click.", "Unter Windows 11 bei „Weitere Optionen anzeigen“ oder mit Umschalttaste und Rechtsklick."), options.DocumentMenu, on => { options.DocumentMenu = on; ApplyDocumentMenu(); });
 
         var folders = ContinueCard(Tr("Shared folders", "Freigegebene Ordner"));
         foreach (var path in options.Folders)
