@@ -48,7 +48,11 @@ public enum MouseButton : byte
     Middle = 3
 }
 
-public abstract record ControlMessage;
+public abstract record ControlMessage
+{
+    /// <summary>Someone clicked, moved or typed. The rest only says what the viewer shows; it can arrive after the stream is over.</summary>
+    public bool IsInput => this is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage);
+}
 
 /// <summary>A touch contact at (<see cref="X"/>, <see cref="Y"/>) in a frame of <see cref="FrameWidth"/> x <see cref="FrameHeight"/>.</summary>
 public sealed record TouchMessage(TouchAction Action, ulong PointerId, int X, int Y, int FrameWidth, int FrameHeight, int Pressure) : ControlMessage;

@@ -241,7 +241,7 @@ public sealed class WindowStreamService : IDisposable
         var (width, height) = _screens.TryGetValue(deviceId, out var screen)
             ? OutputSize(screen, landscape)
             : OutputSize(windowWidth, windowHeight);
-        var session = new Session(this, deviceId, sessionId, window, title, width, height, monitor, new StreamUse(sentHere, _channels.IsRemote(deviceId)));
+        var session = new Session(this, deviceId, sessionId, window, title, width, height, monitor, new StreamUse(sentHere, _channels.IsRemote(deviceId), Environment.TickCount64));
         _sessions[deviceId] = session;
         _ = Task.Run(session.Start);
         return new StreamOffer(sessionId, width, height, title, StreamKinds.Window);
@@ -382,9 +382,9 @@ public sealed class WindowStreamService : IDisposable
             try
             {
                 var message = ControlMessages.Decode(payload);
-                if (message is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage))
+                if (message.IsInput)
                 {
-                    if (session.Use.Controlled()) Used?.Invoke(deviceId);
+                    if (session.Use.Controlled(Environment.TickCount64, (long)PresenceMonitor.IdleTime().TotalMilliseconds)) Used?.Invoke(deviceId);
                     InputArrived?.Invoke();
                 }
                 session.HandleInput(message);
