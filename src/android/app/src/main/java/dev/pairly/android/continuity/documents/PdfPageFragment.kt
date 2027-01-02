@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.util.SparseArray
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -29,6 +30,7 @@ import androidx.pdf.annotation.content.StampAnnotation
 import androidx.pdf.annotation.manager.PdfAnnotationsManager
 import androidx.pdf.ink.EditableDocumentViewModel
 import androidx.pdf.ink.EditablePdfViewerFragment
+import androidx.pdf.view.PdfView
 import androidx.pdf.view.annotation.draganddrop.AnnotationToolbarCoordinatorView
 import androidx.pdf.view.annotation.tool.Eraser
 import androidx.pdf.view.annotation.tool.Highlighter
@@ -63,6 +65,11 @@ class PdfPageFragment : EditablePdfViewerFragment() {
         find(view) { it is AnnotationToolbarCoordinatorView }?.let { (it.parent as ViewGroup).removeView(it) }
         // The library's own pencil button comes back with every tap on a page that is only read.
         (toolboxView.parent as? ViewGroup)?.removeView(toolboxView)
+        // While zooming the library draws the page again only when it also scrolls. Zoomed out at the
+        // top left it stood still, while the writing, which lies in a view of its own, shrank.
+        pdfView.addOnViewportChangedListener(object : PdfView.OnViewportChangedListener {
+            override fun onViewportChanged(firstVisiblePage: Int, visiblePagesCount: Int, pageLocations: SparseArray<RectF>, zoomLevel: Float) = pdfView.postInvalidateOnAnimation()
+        })
         paintGround()
         arguments?.getString("file")?.let { documentUri = Uri.fromFile(File(it)) }
     }
