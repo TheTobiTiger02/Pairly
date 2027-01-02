@@ -16,23 +16,41 @@ internal interface ICover
 
 /// <summary>
 /// When a stream counts as a phone using the PC, which covers and later locks it. One the phone asked for does at once. One that
-/// someone at the PC sent does not: they sit right there, and their next key would lock them out. It does as soon as the phone
-/// controls the PC, or comes back from outside after it was at home, as when they left with it.
+/// someone at the PC sent does not: they sit right there, and their next key would lock them out. It does once the phone comes back
+/// from outside after it was at home, as when they left with it, or controls the PC while nobody has used the PC itself for a minute.
+/// Times are in milliseconds.
 /// </summary>
-internal sealed class StreamUse(bool sentHere, bool away)
+internal sealed class StreamUse(bool sentHere, bool away, long now)
 {
-    private int _waits = sentHere ? 1 : 0;
+    // What the phone does moves the time of the last input too, a moment after it arrives.
+    private const long Here = 60_000, Own = 500;
+    private readonly object _gate = new();
+    private bool _waits = sentHere;
+    private long _used = now, _controlled = long.MinValue / 2;
 
-    public bool Started() => Volatile.Read(ref _waits) == 0;
+    public bool Started() { lock (_gate) return !_waits; }
 
     public bool Resumed(bool awayNow)
     {
-        if (awayNow && !away) Volatile.Write(ref _waits, 0);
-        return Started();
+        lock (_gate)
+        {
+            if (awayNow && !away) _waits = false;
+            return !_waits;
+        }
     }
 
-    /// <summary>True once, when this is what makes it count.</summary>
-    public bool Controlled() => Interlocked.Exchange(ref _waits, 0) == 1;
+    /// <summary>Before the phone's input is passed on. True once, when this is what makes it count.</summary>
+    public bool Controlled(long now, long idle)
+    {
+        lock (_gate)
+        {
+            if (!_waits) return false;
+            if (now - idle > _controlled + Own) _used = Math.Max(_used, now - idle);
+            _controlled = now;
+            _waits = now - _used < Here;
+            return !_waits;
+        }
+    }
 }
 
 /// <summary>

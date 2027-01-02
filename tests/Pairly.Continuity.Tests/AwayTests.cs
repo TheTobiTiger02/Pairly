@@ -1,3 +1,4 @@
+using Pairly.Continuity.MediaEngine;
 using Pairly.Continuity.Streaming;
 using Xunit;
 
@@ -111,30 +112,44 @@ public sealed class AwayTests
     [Fact]
     public void AStreamThePhoneAskedForCountsAtOnce()
     {
-        var use = new StreamUse(sentHere: false, away: true);
+        var use = new StreamUse(sentHere: false, away: true, now: 0);
         Assert.True(use.Started());
-        Assert.False(use.Controlled()); // already counted
+        Assert.False(use.Controlled(100, 50)); // already counted
         Assert.True(use.Resumed(awayNow: true));
     }
 
     [Fact]
-    public void AStreamSentFromThePcCountsOnlyOnceThePhoneControlsIt()
+    public void AStreamSentFromThePcDoesNotCountWhileSomeoneIsThere()
     {
-        var use = new StreamUse(sentHere: true, away: true);
+        var use = new StreamUse(sentHere: true, away: true, now: 0);
         Assert.False(use.Started());
         Assert.False(use.Resumed(awayNow: true));
-        Assert.True(use.Controlled());
-        Assert.False(use.Controlled());
+        Assert.False(use.Controlled(5_000, 4_000));
+        Assert.False(use.Controlled(70_000, 20_000)); // used the PC at 50 s
+        Assert.False(use.Controlled(109_000, 38_900)); // only what the phone did at 70 s
+        Assert.True(use.Controlled(111_000, 1_950)); // a minute after they last did
+        Assert.False(use.Controlled(112_000, 950));
         Assert.True(use.Resumed(awayNow: true));
     }
 
     [Fact]
     public void LeavingHomeWithAStreamSentFromThePcCounts()
     {
-        var use = new StreamUse(sentHere: true, away: false);
+        var use = new StreamUse(sentHere: true, away: false, now: 0);
         Assert.False(use.Started());
         Assert.False(use.Resumed(awayNow: false));
         Assert.True(use.Resumed(awayNow: true));
+    }
+
+    [Fact]
+    public void ClosingThePictureIsNotControl()
+    {
+        Assert.False(new VisibilityMessage(false).IsInput);
+        Assert.False(new VisibilityMessage(true).IsInput);
+        Assert.False(new KeyframeRequestMessage().IsInput);
+        Assert.False(new RotateMessage(1).IsInput);
+        Assert.True(new MouseMoveMessage(1, 1).IsInput);
+        Assert.True(new TextMessage("a").IsInput);
     }
 
     [Fact]

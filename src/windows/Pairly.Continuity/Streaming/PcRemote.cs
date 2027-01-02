@@ -45,7 +45,9 @@ public sealed class PcRemote
             return;
         }
 
-        _host.Away.Used(deviceId);
+        if (!message.IsInput) return;
+        // The last touch or the letting go of a button can still come in after a picture was closed.
+        if (message is not (TouchMessage or MouseButtonMessage { Action: KeyAction.Up } or KeyMessage { Action: KeyAction.Up })) _host.Away.Used(deviceId);
         _host.Away.Typing();
         switch (message)
         {
