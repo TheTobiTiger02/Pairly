@@ -118,7 +118,7 @@ fun PdfTopBar(state: PdfPageState, actions: PdfPageActions) {
                 IconButton(actions::back, Modifier.size(44.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
                 if (wide || !state.writes) Column(Modifier.weight(1f).padding(horizontal = Space.xs)) {
                     Text(state.document?.name.orEmpty(), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Status(state)
+                    Status(state, actions::done)
                 } else Spacer(Modifier.weight(1f))
                 if (state.writes) {
                     Tools(state, actions, if (wide) 46.dp else 42.dp)
@@ -127,7 +127,7 @@ fun PdfTopBar(state: PdfPageState, actions: PdfPageActions) {
                     if (wide) IconButton(actions::redo, Modifier.size(46.dp), enabled = state.canRedo) { Icon(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.pdf_redo), Modifier.size(22.dp)) }
                     Spacer(Modifier.width(if (wide) Space.s else Space.xs))
                     Button(actions::done, shape = RoundedCornerShape(8.dp), contentPadding = PaddingValues(horizontal = if (wide) 18.dp else 13.dp), modifier = Modifier.height(38.dp)) {
-                        Text(stringResource(R.string.action_done), maxLines = 1)
+                        Text(stringResource(if (state.undecided) R.string.documents_choose else R.string.action_done), maxLines = 1)
                     }
                 }
                 if (wide || !state.writes) More(state, actions)
@@ -148,7 +148,7 @@ fun PdfBottomBar(state: PdfPageState, actions: PdfPageActions) {
             Row(Modifier.height(48.dp).padding(start = Space.l), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.pdf_finger), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Status(state)
+                    Status(state, actions::done)
                 }
                 val label = stringResource(R.string.pdf_finger)
                 Switch(state.fingerWrites, actions::fingerWrites, Modifier.scale(0.8f).semantics { contentDescription = label })
@@ -159,7 +159,7 @@ fun PdfBottomBar(state: PdfPageState, actions: PdfPageActions) {
 }
 
 @Composable
-private fun Status(state: PdfPageState) {
+private fun Status(state: PdfPageState, choose: () -> Unit) {
     val context = LocalContext.current
     val document = state.document ?: return
     val peers by Link.peers.collectAsStateWithLifecycle()
@@ -177,7 +177,7 @@ private fun Status(state: PdfPageState) {
         else -> stringResource(R.string.pdf_from, pc) to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        modifier = if (state.undecided) Modifier.clickable { state.choosing = true } else Modifier)
+        modifier = if (state.undecided) Modifier.clickable(onClick = choose) else Modifier)
 }
 
 @Composable

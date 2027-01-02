@@ -94,7 +94,7 @@ A PDF, Office file, text file or picture that is open on the PC can be continued
 - **Send back** opens the document on the PC again, **Open on …** on another paired device. Both go through the PC.
 - **From the phone to the PC:** share a document to Pairly and choose **Open on the PC**. It is stored in Downloads\Pairly.
 
-What was in the file before is kept for 30 days and can be restored on either side; several saves within ten minutes count as one. If a program on the PC has the file open, the change waits and Pairly offers to close and reopen it. If the file changed on both sides, nothing is overwritten and the phone asks which version to keep, or keeps both. Without a connection, changes wait on the phone.
+What was in the file before is kept for 30 days and can be restored on either side; several saves within ten minutes count as one. If a program on the PC has the file open, the change waits and Pairly offers to close and reopen it. If the file changed on both sides, nothing is overwritten and the phone asks which version to keep, or keeps both. While you are writing on a PDF it waits until the pen rests. Without a connection, changes wait on the phone.
 
 Which page you were on is not carried over. Unsaved changes in programs other than Office stay there.
 
@@ -106,7 +106,7 @@ On Android 12 and newer with current system updates a PDF opens in Pairly's own 
 
 - **Ctrl+Alt+Right** (when shortcuts are on) sends the document in front. Without one it continues what is playing or open, as before.
 - **The button in the title bar** of a program that shows a PDF. It appears when Pairly is certain which file that is, a device is connected and the title bar has room. It is a small window of Pairly's that lies over the other one; nothing is put into that program. Its menu picks another device or hides the button there.
-- **Right-click a PDF, Send to phone or tablet** (under **Show more options** on Windows 11). Only in the version from GitHub.
+- **Right-click a PDF, Send to phone or tablet** (on Windows 11 under **Show more options**, or with **Shift** and a right-click where the newer menu has no such entry). Only in the version from GitHub.
 
 With several devices a small window asks where to, with the last one chosen. The first time, it also asks whether that device may change documents. If something keeps a document from going out, a notification says what.
 
