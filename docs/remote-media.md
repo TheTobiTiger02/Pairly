@@ -38,7 +38,7 @@ The optional **Pairly.Coordination** service discovers a directly reachable IPv4
 
 ### What happens at the PC meanwhile
 
-While a phone that is connected over Tailscale shows or controls the PC, the PC's own screens stay black and its own keyboard and mouse belong to nobody. **Continue → Settings → Black screen and lock while a phone uses this PC** changes that to **Always** or **Never**.
+While a phone that is connected over Tailscale shows or controls the PC, the PC's own screens stay black and its own keyboard and mouse belong to nobody. **Continue → Settings → Black screen and lock while a phone uses this PC** changes that to **Always** or **Never**. Something you send from the PC itself does not start this until the phone controls the PC or leaves home with it.
 
 - **Someone uses the PC itself:** the session ends, Windows locks, and the phone says so. They sign in as usual.
 - **You close the picture or leave the app:** Windows locks after about 15 seconds. While Android **Remote** is open it stays unlocked. With the picture open in the background it locks after a minute.

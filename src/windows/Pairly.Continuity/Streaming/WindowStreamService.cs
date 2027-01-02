@@ -72,8 +72,8 @@ public sealed class WindowStreamService : IDisposable
     /// <summary>Whether the phone may still see the desktop (true) or a window (false). Asked again when it comes back.</summary>
     internal Func<string, bool, bool>? Allowed { get; set; }
 
-    /// <summary>A phone continued a stream after its connection dropped. Any thread.</summary>
-    public event Action<string>? Resumed;
+    /// <summary>A phone uses the PC through a stream, see <see cref="StreamUse"/>. Any thread.</summary>
+    public event Action<string>? Used;
 
     /// <summary>A stream to a phone (device id) started (true) or ended (false), with the window's title. Any thread.</summary>
     public event Action<string, string, bool>? SessionChanged;
@@ -207,12 +207,13 @@ public sealed class WindowStreamService : IDisposable
 
     /// <summary>
     /// Starts streaming <paramref name="window"/> to a phone at once and returns what the viewer
-    /// needs to know. The phone gets the frames on its media channel.
+    /// needs to know. The phone gets the frames on its media channel. <paramref name="sentHere"/>: by
+    /// someone at the PC, not asked for by the phone.
     /// </summary>
-    public StreamOffer Start(string deviceId, IntPtr window, string title, string sessionId)
+    public StreamOffer Start(string deviceId, IntPtr window, string title, string sessionId, bool sentHere = false)
     {
         if (window == IntPtr.Zero) throw new ArgumentException("Missing window", nameof(window));
-        return StartView(deviceId, window, title, sessionId);
+        return StartView(deviceId, window, title, sessionId, sentHere: sentHere);
     }
 
     /// <summary>Instead of a monitor's number: all of them in one picture.</summary>
@@ -222,7 +223,7 @@ public sealed class WindowStreamService : IDisposable
     internal StreamOffer StartDesktop(string deviceId, string sessionId, int monitor = 0) =>
         StartView(deviceId, IntPtr.Zero, "Desktop", sessionId, monitor);
 
-    private StreamOffer StartView(string deviceId, IntPtr window, string title, string sessionId, int monitor = 0)
+    private StreamOffer StartView(string deviceId, IntPtr window, string title, string sessionId, int monitor = 0, bool sentHere = false)
     {
         if (!_channels.IsOpen(deviceId))
         {
@@ -240,7 +241,7 @@ public sealed class WindowStreamService : IDisposable
         var (width, height) = _screens.TryGetValue(deviceId, out var screen)
             ? OutputSize(screen, landscape)
             : OutputSize(windowWidth, windowHeight);
-        var session = new Session(this, deviceId, sessionId, window, title, width, height, monitor);
+        var session = new Session(this, deviceId, sessionId, window, title, width, height, monitor, new StreamUse(sentHere, _channels.IsRemote(deviceId)));
         _sessions[deviceId] = session;
         _ = Task.Run(session.Start);
         return new StreamOffer(sessionId, width, height, title, StreamKinds.Window);
@@ -381,7 +382,11 @@ public sealed class WindowStreamService : IDisposable
             try
             {
                 var message = ControlMessages.Decode(payload);
-                if (message is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage)) InputArrived?.Invoke();
+                if (message is not (KeyframeRequestMessage or VisibilityMessage or RotateMessage))
+                {
+                    if (session.Use.Controlled()) Used?.Invoke(deviceId);
+                    InputArrived?.Invoke();
+                }
                 session.HandleInput(message);
             }
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException or IndexOutOfRangeException or ArgumentOutOfRangeException)
@@ -415,7 +420,7 @@ public sealed class WindowStreamService : IDisposable
         }
     }
 
-    private sealed class Session(WindowStreamService owner, string deviceId, string sessionId, IntPtr window, string title, int width, int height, int monitor)
+    private sealed class Session(WindowStreamService owner, string deviceId, string sessionId, IntPtr window, string title, int width, int height, int monitor, StreamUse use)
     {
         private readonly object _gate = new();
         private readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -450,6 +455,7 @@ public sealed class WindowStreamService : IDisposable
         private BitrateLadder _bitrate = new(owner.Quality, owner._channels.IsRemote(deviceId), DateTimeOffset.UtcNow);
 
         public string SessionId { get; } = sessionId;
+        public StreamUse Use { get; } = use;
 
         public void SetQuality(StreamQuality quality)
         {
@@ -495,6 +501,7 @@ public sealed class WindowStreamService : IDisposable
                 _idleRefresh = new Timer(_ => RepeatLastFrame(), null, 100, 100);
                 owner._timeline.Mark(SessionId, "stream started");
                 owner.SessionChanged?.Invoke(deviceId, title, true);
+                if (Use.Started()) owner.Used?.Invoke(deviceId);
                 if (owner.StreamAudio && owner.AudioAllowed?.Invoke(deviceId) == true)
                 {
                     StartAudio();
@@ -641,7 +648,7 @@ public sealed class WindowStreamService : IDisposable
             }
 
             owner._diagnostics.Record(DiagnosticsCategory.Stream, "stream.resumed", title, deviceId);
-            owner.Resumed?.Invoke(deviceId);
+            if (Use.Resumed(owner._channels.IsRemote(deviceId))) owner.Used?.Invoke(deviceId);
         }
 
         /// <summary>The viewer's wish can arrive before its channel does.</summary>

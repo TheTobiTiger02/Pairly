@@ -153,11 +153,25 @@ public class HandoffReliabilityTests
         Assert.False(f.Coordinator.Recovery(f.Coordinator.History.Find(id)!).Stream);
         f.Source.Set(f.Source.Current[0] with { Window = new ActivityWindow("123", "player") });
         Assert.True(f.Coordinator.Recovery(f.Coordinator.History.Find(id)!).Stream);
-        f.Coordinator.OfferStream = (activity, target, request) => new StreamOffer(request, 640, 480, activity.Title);
+        f.Coordinator.OfferStream = (activity, target, request, _) => new StreamOffer(request, 640, 480, activity.Title);
         await f.Coordinator.RecoverAsync(id, stream: true);
         var retry = f.Coordinator.History.Recent[0];
         Assert.Equal(ChoiceKinds.Stream, retry.Intent!.Choice!.Kind);
         Assert.False(retry.Intent.Choice.Remember);
+    }
+
+    [Fact]
+    public async Task AStreamKnowsWhetherThePcSentItOrThePhoneAskedForIt()
+    {
+        await using var f = new Fixture();
+        var phone = f.Pair("phone");
+        var sentHere = new List<bool>();
+        f.Coordinator.OfferStream = (activity, _, request, here) => { sentHere.Add(here); return new StreamOffer(request, 640, 480, activity.Title); };
+        f.Source.Set(f.Source.Current[0] with { Window = new ActivityWindow("123", "player") });
+        await f.Coordinator.SendAsync(phone, "original", HandoffModes.Stream);
+        await f.DispatchAsync(phone, Envelope.Create(MessageTypes.HandoffPull, phone,
+            new HandoffPullPayload("asked", f.Coordinator.LocalDeviceId, phone, "original", false, HandoffModes.Stream)));
+        Assert.Equal([true, false], sentHere);
     }
 
     [Fact]

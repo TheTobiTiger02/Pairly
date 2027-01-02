@@ -130,8 +130,7 @@ public sealed class ContinuityHost : IDisposable
         WindowStreams.Allowed = (id, desktop) => desktop ? Allows(id, Access.Remote | Access.Desktop) : Allows(id, Access.Stream) && (Sharing(id) || Allows(id, Access.Remote));
         WindowStreams.RestoreMutedApps();
         Away = new(MediaChannels.IsRemote, () => WindowStreams.IsStreaming);
-        WindowStreams.SessionChanged += (id, _, started) => { if (started) Away.Used(id); };
-        WindowStreams.Resumed += id => Away.Used(id);
+        WindowStreams.Used += id => Away.Used(id);
         WindowStreams.InputArrived += () => Away.Typing();
         Away.Interrupted += local => WindowStreams.StopAll(local ? "someone is using the PC" : "Windows was locked", local ? "local" : null);
         Sound = new(MediaChannels, WindowStreams, Diagnostics);

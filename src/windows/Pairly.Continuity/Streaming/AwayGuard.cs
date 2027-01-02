@@ -15,6 +15,27 @@ internal interface ICover
 }
 
 /// <summary>
+/// When a stream counts as a phone using the PC, which covers and later locks it. One the phone asked for does at once. One that
+/// someone at the PC sent does not: they sit right there, and their next key would lock them out. It does as soon as the phone
+/// controls the PC, or comes back from outside after it was at home, as when they left with it.
+/// </summary>
+internal sealed class StreamUse(bool sentHere, bool away)
+{
+    private int _waits = sentHere ? 1 : 0;
+
+    public bool Started() => Volatile.Read(ref _waits) == 0;
+
+    public bool Resumed(bool awayNow)
+    {
+        if (awayNow && !away) Volatile.Write(ref _waits, 0);
+        return Started();
+    }
+
+    /// <summary>True once, when this is what makes it count.</summary>
+    public bool Controlled() => Interlocked.Exchange(ref _waits, 0) == 1;
+}
+
+/// <summary>
 /// Covers the PC from the moment a phone that is away from home uses it until that is over, and then locks it. "Over" is a moment
 /// after the last picture was closed, so that changing from one window to the next doesn't lock the PC in between.
 /// </summary>

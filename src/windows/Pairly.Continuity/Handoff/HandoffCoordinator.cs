@@ -153,10 +153,10 @@ public sealed class HandoffCoordinator : IDisposable
     public string LocalDeviceId => _host.Identity.HostId;
 
     /// <summary>
-    /// Starts a live stream of an activity's window to a device: (activity, target, session id).
+    /// Starts a live stream of an activity's window to a device: (activity, target, session id, sent by someone at the PC).
     /// Set by the runtime; without it, activities that can only be streamed cannot be handed over.
     /// </summary>
-    public Func<Activity, string, string, StreamOffer?>? OfferStream { get; set; }
+    public Func<Activity, string, string, bool, StreamOffer?>? OfferStream { get; set; }
 
     /// <summary>
     /// Pauses media titled like the activity by every other means this PC has (a tab through the
@@ -329,7 +329,7 @@ public sealed class HandoffCoordinator : IDisposable
 
     /// <summary>Hands one of this PC's activities (the top one when null) to a phone.</summary>
     public Task SendAsync(string targetDeviceId, string? activityId = null, string mode = HandoffModes.Auto, HandoffChoice? choice = null, string? requestId = null) =>
-        DeliverLocalAsync(requestId ?? NewRequestId(), targetDeviceId, activityId, mode, choice);
+        DeliverLocalAsync(requestId ?? NewRequestId(), targetDeviceId, activityId, mode, choice, sentHere: true);
     /// <summary>
     /// Asks a device for its activity (its top one when null), to continue on
     /// <paramref name="targetDeviceId"/> (this PC when null). When it continues here, it opens
@@ -381,7 +381,7 @@ public sealed class HandoffCoordinator : IDisposable
         _host.Timeline.Mark(requestId, "send");
         Track(new HandoffEvent(requestId, LocalDeviceId, targetDeviceId, activity.Title, null, "Sending…"),
             new HandoffIntent(LocalDeviceId, targetDeviceId, activity.Id, mode, choice, activity, true));
-        await DeliverAsync(requestId, targetDeviceId, activity with { DeviceId = LocalDeviceId }, mode, choice);
+        await DeliverAsync(requestId, targetDeviceId, activity with { DeviceId = LocalDeviceId }, mode, choice, sentHere: true);
     }
 
     /// <summary>
@@ -413,7 +413,7 @@ public sealed class HandoffCoordinator : IDisposable
         return false;
     }
 
-    private async Task DeliverLocalAsync(string requestId, string targetDeviceId, string? activityId, string mode, HandoffChoice? choice = null)
+    private async Task DeliverLocalAsync(string requestId, string targetDeviceId, string? activityId, string mode, HandoffChoice? choice, bool sentHere)
     {
         _host.Timeline.Mark(requestId, "deliver requested");
         var candidate = activityId is null
@@ -482,11 +482,11 @@ public sealed class HandoffCoordinator : IDisposable
             }
         }
 
-        await DeliverAsync(requestId, targetDeviceId, _enricher?.Enrich(activity) ?? activity, stream ? HandoffModes.Stream : HandoffModes.Auto, choice);
+        await DeliverAsync(requestId, targetDeviceId, _enricher?.Enrich(activity) ?? activity, stream ? HandoffModes.Stream : HandoffModes.Auto, choice, sentHere);
     }
 
     /// <summary>Sends a ready activity, with a stream of its window when that is how it continues.</summary>
-    private async Task DeliverAsync(string requestId, string targetDeviceId, Activity activity, string mode, HandoffChoice? choice = null)
+    private async Task DeliverAsync(string requestId, string targetDeviceId, Activity activity, string mode, HandoffChoice? choice, bool sentHere)
     {
         if (!Streams(choice, mode, activity) && CaptureBrowserReturnTarget?.Invoke(activity) is { } returnTab
             && History.Find(requestId)?.Intent is { } intent)
@@ -513,7 +513,7 @@ public sealed class HandoffCoordinator : IDisposable
         {
             try
             {
-                offer = OfferStream?.Invoke(activity, targetDeviceId, requestId);
+                offer = OfferStream?.Invoke(activity, targetDeviceId, requestId, sentHere);
             }
             catch (Exception ex)
             {
@@ -563,7 +563,7 @@ public sealed class HandoffCoordinator : IDisposable
                 RememberIfAsked(known, pull.SourceDeviceId, pull.TargetDeviceId, pull.Choice);
                 if (pull.SourceDeviceId == LocalDeviceId)
                 {
-                    await DeliverLocalAsync(pull.RequestId, pull.TargetDeviceId, pull.ActivityId, pull.Mode, pull.Choice);
+                    await DeliverLocalAsync(pull.RequestId, pull.TargetDeviceId, pull.ActivityId, pull.Mode, pull.Choice, sentHere: false);
                 }
                 else if (!await _host.SendWhenConnectedAsync(pull.SourceDeviceId, MessageTypes.HandoffPull, pull))
                 {
