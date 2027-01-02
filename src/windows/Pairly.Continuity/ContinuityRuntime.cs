@@ -41,8 +41,8 @@ public sealed class ContinuityRuntime : IAsyncDisposable
             new ActivityEnricher(youtube, Host.Diagnostics, new StremioResolver(_http)),
             Apps)
         {
-            OfferStream = (activity, target, sessionId) => Host.Sharing(target) && Host.Allows(target, Access.Stream) && activity.Window is { } window
-                ? Host.WindowStreams.Start(target, DesktopWindows.FromToken(window.WindowToken), activity.Title, sessionId)
+            OfferStream = (activity, target, sessionId, sentHere) => Host.Sharing(target) && Host.Allows(target, Access.Stream) && activity.Window is { } window
+                ? Host.WindowStreams.Start(target, DesktopWindows.FromToken(window.WindowToken), activity.Title, sessionId, sentHere)
                 : null,
             // Both ways, whichever the activity came from: pausing an already paused player is harmless.
             PauseElsewhere = async activity => await Browser.PauseMatchingAsync(activity.Title) | await Media.PauseMatchingAsync(activity.Title),

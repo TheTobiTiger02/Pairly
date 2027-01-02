@@ -109,6 +109,35 @@ public sealed class AwayTests
     }
 
     [Fact]
+    public void AStreamThePhoneAskedForCountsAtOnce()
+    {
+        var use = new StreamUse(sentHere: false, away: true);
+        Assert.True(use.Started());
+        Assert.False(use.Controlled()); // already counted
+        Assert.True(use.Resumed(awayNow: true));
+    }
+
+    [Fact]
+    public void AStreamSentFromThePcCountsOnlyOnceThePhoneControlsIt()
+    {
+        var use = new StreamUse(sentHere: true, away: true);
+        Assert.False(use.Started());
+        Assert.False(use.Resumed(awayNow: true));
+        Assert.True(use.Controlled());
+        Assert.False(use.Controlled());
+        Assert.True(use.Resumed(awayNow: true));
+    }
+
+    [Fact]
+    public void LeavingHomeWithAStreamSentFromThePcCounts()
+    {
+        var use = new StreamUse(sentHere: true, away: false);
+        Assert.False(use.Started());
+        Assert.False(use.Resumed(awayNow: false));
+        Assert.True(use.Resumed(awayNow: true));
+    }
+
+    [Fact]
     public void InputThatWindowsHidesCountsUnlessItCameFromThePhone()
     {
         var input = new UnseenInput();
